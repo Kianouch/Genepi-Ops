@@ -21,7 +21,8 @@ export function watchAchievements() {
     const before = new Set(known[u] || []);
     for (const id of set) {
       if (before.has(id)) continue;
-      const a = ACHIEVEMENTS.find((x) => x.id === id);
+      const a0 = ACHIEVEMENTS.find((x) => x.id === id);
+      const a = { ...a0, name: store.settings.achievementNames?.[id] || a0.name };
       queue.push({ u, a });
       const who = u === store.me ? 'Tu débloques' : `${nameOf(u)} débloque`;
       notify(`${a.emoji} ${a.name} !`, `${who} « ${a.name} » : ${a.desc.toLowerCase()}`);

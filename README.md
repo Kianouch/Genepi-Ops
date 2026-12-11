@@ -167,6 +167,7 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `githubToken`, `githubRepo` | Envoi des logs en issues GitHub (token fine-grained, permission Issues en écriture) |
 | `seed[]` | Ops appliquées au premier démarrage (ex. dépenses déjà faites) |
 | `avalancheUrl`, `webcamUrl`, `pistesUrl` | Liens du bulletin |
+| `achievementNames` | Renommages perso d'achievements (`{ "id": "Nom" }`), gardés hors du dépôt |
 | `comptesCsv` | Chemin du tableur des comptes tenu à jour (par défaut `data/comptes.csv`) |
 
 Changer le `code` d'un pote déconnecte l'appareil qui l'utilisait. Après une modification : `systemctl restart genepi-ops`.
@@ -235,6 +236,9 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 ---
 
 ## Changelog
+
+### 0.1.9 — 11 décembre 2026
+- Noms d'achievements personnalisables depuis la config du serveur (`achievementNames`, id → nom), pour les private jokes qui n'ont rien à faire dans un dépôt public.
 
 ### 0.1.8 — 11 décembre 2026
 - Les achievements sont **secrets** : on ne voit que ceux que quelqu'un a déjà débloqués. Les autres s'affichent en ❓, sans nom, sans condition et sans progression. Seul le compteur global reste visible.

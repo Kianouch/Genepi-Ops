@@ -228,7 +228,8 @@ function details(t) {
 // ---------- Achievements : cachés tant que personne ne les a débloqués ----------
 let achOpen = false;
 function achievementsCard() {
-  const per = Object.fromEntries(store.users.map((u) => [u.id, achievementsOf(store.state, store.users, u.id)]));
+  const rename = store.settings.achievementNames || {};
+  const per = Object.fromEntries(store.users.map((u) => [u.id, achievementsOf(store.state, store.users, u.id).map((a) => ({ ...a, name: rename[a.id] || a.name }))]));
   const all = per[store.me] || [];
   const mineDone = all.filter((a) => a.done).length;
   const rows = all.map((a) => ({ a, who: store.users.filter((u) => per[u.id].find((x) => x.id === a.id)?.done) }));

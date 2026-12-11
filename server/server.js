@@ -30,7 +30,8 @@ const settings = {
   mapCenter: cfg.mapCenter || [45.19, 6.65],
   phones: cfg.phones || [{ label: 'Urgences', number: '112' }],
   places: cfg.places || ['Appart', 'Bas des pistes', 'Sommet Punta Bagna', 'Télésiège'],
-  githubRepo: cfg.githubRepo || 'Kianouch/Genepi-Ops'
+  githubRepo: cfg.githubRepo || 'Kianouch/Genepi-Ops',
+  achievementNames: cfg.achievementNames || {} // renommages perso (id -> nom), hors dépôt
 };
 
 // ---------- État ----------
@@ -130,7 +131,8 @@ function checkAchievements() {
     const before = new Set(meta.ach[u] || []);
     for (const id of ids) {
       if (before.has(id)) continue;
-      const a = ACHIEVEMENTS.find((x) => x.id === id);
+      const a0 = ACHIEVEMENTS.find((x) => x.id === id);
+      const a = { ...a0, name: settings.achievementNames[id] || a0.name };
       log('achievement', u, id);
       pushTo(null, { title: `${a.emoji} ${a.name} !`, body: `${nameOf(u)} débloque « ${a.name} » : ${a.desc.toLowerCase()}` });
     }
