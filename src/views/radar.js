@@ -1,11 +1,14 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { h, fill, sheet, toast, ago, hhmm, uid, chips } from '../ui.js';
-import { store, dispatch, nameOf, userOf, serverNow } from '../api.js';
+import { store, dispatch, nameOf, userOf, serverNow, req } from '../api.js';
+import { addDays } from '../../shared/compute.js';
+import { log } from '../log.js';
 import { distM, parisNow } from '../../shared/compute.js';
 import { sharing, shareAllowed, getLastFix, currentPosition, startTracking } from '../native.js';
 
-let map, layer, root, listEl, rdvEl, shareBtn;
+let map, layer, root, listEl, rdvEl, shareBtn, statsEl;
+let statsDay = 0, statsData = null;
 const fmtDist = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
 
 export function mount(el) {
@@ -22,8 +25,11 @@ export function mount(el) {
     rdvEl,
     h('h3', {}, 'La bande'),
     listEl,
-    h('div', { class: 'row' }, shareBtn)
+    h('div', { class: 'row' }, shareBtn),
+    statsEl = h('div', { class: 'card' })
   );
+  loadStats();
+  setInterval(loadStats, 5 * 60e3);
   const s = store.settings || {};
   map = L.map(mapEl, { zoomControl: false, attributionControl: true }).setView(s.mapCenter || [45.19, 6.65], 14);
   L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, subdomains: 'abc', attribution: '© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)' }).addTo(map);
@@ -33,7 +39,7 @@ export function mount(el) {
   update();
 }
 
-export function show() { setTimeout(() => map?.invalidateSize(), 50); }
+export function show() { setTimeout(() => map?.invalidateSize(), 50); loadStats(); }
 
 export function focus(lat, lon) { map?.setView([lat, lon], 16); }
 
@@ -70,6 +76,7 @@ export function update() {
     h('div', { class: 'grow' }, h('b', {}, `📍 ${r.place} à ${r.time}`), h('small', {}, `par ${nameOf(r.by)}`)),
     h('button', { class: 'btn small ghost', onclick: () => dispatch('rdv.del', { id: r.id }) }, '✕'))));
 
+  renderStats();
   const why = shareAllowed(myFix);
   shareBtn.textContent = sharing.on ? `🟢 Position partagée${why ? ' (en pause : ' + why + ')' : ''} · couper` : '🔴 Partage coupé · réactiver';
 }
@@ -99,3 +106,39 @@ async function momentEpique() {
   toast(`⭐ Moment épique noté à ${hhmm(ts)}. Pense au rush GoPro !`);
 }
 export { momentEpique };
+
+// ---------- Stats de ski (gros grain) ----------
+async function loadStats() {
+  const date = addDays(parisNow(serverNow()).date, -statsDay);
+  try { statsData = await req('/api/stats?date=' + date); } catch (e) { log('warn', 'stats', e.message); }
+  renderStats();
+}
+
+const AWARDS = [
+  { key: 'descent', emoji: '👑', label: 'Roi du dénivelé', fmt: (v) => `${v} m` },
+  { key: 'km', emoji: '🚀', label: 'Bouffeur de km', fmt: (v) => `${String(v).replace('.', ',')} km` },
+  { key: 'altMax', emoji: '🦅', label: 'Le plus haut', fmt: (v) => `${Math.round(v)} m` },
+  { key: 'minutes', emoji: '⏱️', label: 'Stakhanov', fmt: (v) => `${Math.floor(v / 60)} h ${String(v % 60).padStart(2, '0')}` }
+];
+
+function renderStats() {
+  if (!statsEl) return;
+  const day = chips([{ id: 0, label: "Aujourd'hui" }, { id: 1, label: 'Hier' }, { id: 2, label: 'Avant-hier' }], statsDay, { onChange: (v) => { statsDay = v; loadStats(); } });
+  const st = statsData?.stats || {};
+  const users = store.users.filter((u) => st[u.id]?.points > 1);
+  const best = (k) => { const vals = users.map((u) => st[u.id][k] ?? -1); const m = Math.max(...vals); return m > 0 ? users.filter((u, i) => vals[i] === m) : []; };
+  const hm = (v) => `${Math.floor(v / 60)}h${String(v % 60).padStart(2, '0')}`;
+  fill(statsEl,
+    h('h3', {}, '🏆 Classement du jour'),
+    day,
+    users.length ? null : h('p', { class: 'muted' }, 'Pas encore de données : ça se remplit tout seul avec le radar pendant le ski.'),
+    users.length ? h('div', { class: 'badges' }, ...AWARDS.slice(0, 3).map((a) => {
+      const w = best(a.key);
+      return h('div', { class: 'badge' }, h('div', { class: 'big-emoji' }, a.emoji), h('b', {}, a.label), h('div', {}, w.length ? w.map((u) => u.name).join(', ') : '—'), h('small', {}, w.length ? a.fmt(st[w[0].id][a.key]) : ''));
+    })) : null,
+    users.length ? h('table', { class: 'tbl' },
+      h('tr', {}, h('th', {}, ''), h('th', {}, 'km*'), h('th', {}, 'D-'), h('th', {}, 'Alt. max'), h('th', {}, 'Ski')),
+      ...users.map((u) => { const x = st[u.id]; return h('tr', {}, h('td', {}, `${u.emoji} ${u.name}`), h('td', {}, String(x.km).replace('.', ',')), h('td', {}, x.descent ? `${x.descent} m` : '—'), h('td', {}, x.altMax != null ? `${Math.round(x.altMax)} m` : '—'), h('td', {}, hm(x.minutes))); })) : null,
+    h('small', { class: 'muted' }, 'Estimé à partir des points du radar (un toutes les 2 min) : ordre de grandeur, pas du Slopes. *km remontées comprises.')
+  );
+}

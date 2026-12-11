@@ -55,7 +55,7 @@
 
 | Onglet | Ce qu'il fait |
 |---|---|
-| 🗺️ **Radar** | Position de chacun sur la carte (OpenTopoMap + pistes OpenSnowMap) avec l'heure de la dernière mise à jour et la distance. Bouton **RDV** (lieu + heure, notifié aux autres). Bouton **⭐ Moment épique**. Partage coupé automatiquement hors heures de ski et à l'appart, ou à la main. |
+| 🗺️ **Radar** | **Classement du jour** (km, dénivelé, altitude max, temps de ski, estimés depuis les points du radar). Position de chacun sur la carte (OpenTopoMap + pistes OpenSnowMap) avec l'heure de la dernière mise à jour et la distance. Bouton **RDV** (lieu + heure, notifié aux autres). Bouton **⭐ Moment épique**. Partage coupé automatiquement hors heures de ski et à l'appart, ou à la main. |
 | 💶 **Comptes** | Ajout d'une dépense en quelques taps (montant, catégorie, qui paie, pour qui). Partage au prorata des jours de présence. Jauges bouffe (30 €/jour/pers.) et bar + Génépi (60 €/jour/pers.), du jour et du séjour. Soldes et « qui doit quoi ». Export CSV. |
 | 🥃 **Génépi** | Compteur de tournées (qui a payé, combien, shots bus), qui est en retard, badges **Mécène**, **Pique-assiette**, **Foie d'acier**. Bouton **Tournée !** : compte à rebours synchronisé sur tous les téléphones, photo automatique au même instant, **triptyque** avec numéro, date, heure et payeur, à partager. |
 | ☀️ **Bulletin** | Météo sommet (~2 700 m) et village (1 550 m) : température, ciel, vent, hauteur de neige, neige fraîche, isotherme 0 °C, prévisions à 3 jours (Open-Meteo). Risque d'avalanche du jour noté par la bande, lien vers le bulletin officiel, webcam, pistes ouvertes. Notification à 8 h. |
@@ -235,6 +235,11 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 ---
 
 ## Changelog
+
+### 0.1.5 — 11 décembre 2026
+- **Tournée de bière** (🍻) avec le choix du lieu : au Fart ou au Celtic. Les tarifs viendront sur place.
+- **Classement du jour** (onglet Radar) : stats de ski « gros grain » calculées par le serveur à partir des points du radar, sans GPS en plus ni appli tierce. Pour chacun : km (remontées comprises), dénivelé descendu, altitude max et temps sur le domaine, avec les titres 👑 Roi du dénivelé, 🚀 Bouffeur de km et 🦅 Le plus haut. On peut voir aujourd'hui, hier et avant-hier. Les journées passées sont archivées, puisque les positions sont effacées au bout de 48 h.
+- API : `/api/stats?date=AAAA-MM-JJ`.
 
 ### 0.1.4 — 11 décembre 2026
 - La tournée « Fat au Fat » devient **tournée de Fart** (🍺).

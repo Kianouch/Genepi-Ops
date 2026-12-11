@@ -24,7 +24,7 @@ export function ledger(state) {
         date: t.date,
         amount: t.price,
         cat: 'genepi',
-        label: `Tournée n°${t.num}${t.kind === 'fat' ? ' (Fart)' : ''}`,
+        label: `Tournée n°${t.num}${t.kind === 'fat' ? ' (Fart)' : t.kind === 'biere' ? ` (bière${t.venue ? ' au ' + t.venue : ''})` : ''}`,
         payer: t.payer,
         for: drinkers.length ? drinkers : t.for || []
       });
@@ -167,4 +167,36 @@ export function distM(a, b) {
   const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(x));
+}
+
+// Stats de ski « gros grain » à partir des points du radar (un point toutes les ~2 min).
+// Trous de plus de 15 min ignorés (pause, pas de réseau, partage coupé).
+export function skiStats(points, domain) {
+  const pts = [...(points || [])].filter((p) => !(p.acc > 150)).sort((a, b) => a.ts - b.ts);
+  const out = { points: pts.length, km: 0, altMax: null, altMin: null, descent: 0, ascent: 0, minutes: 0, first: pts[0]?.ts || null, last: pts[pts.length - 1]?.ts || null };
+  const onDomain = (p) => !domain || (p.lat > domain.minLat && p.lat < domain.maxLat && p.lon > domain.minLon && p.lon < domain.maxLon);
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (p.alt != null) {
+      out.altMax = out.altMax == null ? p.alt : Math.max(out.altMax, p.alt);
+      out.altMin = out.altMin == null ? p.alt : Math.min(out.altMin, p.alt);
+    }
+    if (!i) continue;
+    const q = pts[i - 1];
+    const dt = p.ts - q.ts;
+    if (dt <= 0 || dt > 15 * 60e3) continue;
+    const d = distM(q, p);
+    if (d / (dt / 1000) > 40) continue; // > 144 km/h : point GPS aberrant
+    out.km += d / 1000;
+    if (onDomain(p) && onDomain(q)) out.minutes += dt / 60e3;
+    if (p.alt != null && q.alt != null) {
+      const dz = p.alt - q.alt;
+      if (dz < -10) out.descent += -dz; else if (dz > 10) out.ascent += dz;
+    }
+  }
+  out.km = Math.round(out.km * 10) / 10;
+  out.descent = Math.round(out.descent);
+  out.ascent = Math.round(out.ascent);
+  out.minutes = Math.round(out.minutes);
+  return out;
 }

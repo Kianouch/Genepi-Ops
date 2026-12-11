@@ -6,9 +6,14 @@ import { log } from '../log.js';
 
 export const KINDS = [
   { id: 'genepi', emoji: '🥃', label: 'Génépi' },
-  { id: 'fat', emoji: '🍺', label: 'Fart' }
+  { id: 'fat', emoji: '🍺', label: 'Fart' },
+  { id: 'biere', emoji: '🍻', label: 'Bière' }
 ];
-const kindOf = (t) => KINDS.find((k) => k.id === (t.kind || 'genepi')) || KINDS[0];
+export const VENUES = ['Fart', 'Celtic'];
+const kindOf = (t) => {
+  const k = KINDS.find((x) => x.id === (t.kind || 'genepi')) || KINDS[0];
+  return t.kind === 'biere' && t.venue ? { ...k, label: `Bière au ${t.venue}` } : k;
+};
 
 let root;
 export function mount(el) { root = el; update(); }
@@ -47,13 +52,15 @@ function startSheet() {
   const today = parisNow(serverNow()).date;
   const present = presentOn(users, today);
   sheet('Lancer une tournée', (close) => {
-    const kind = chips(KINDS.map((k) => ({ id: k.id, label: `${k.emoji} ${k.label}` })), 'genepi');
+    const venue = chips(VENUES.map((v) => ({ id: v, label: `📍 ${v}` })), VENUES[0]);
+    const venueWrap = h('div', { hidden: true }, h('label', {}, 'Où'), venue);
+    const kind = chips(KINDS.map((k) => ({ id: k.id, label: `${k.emoji} ${k.label}` })), 'genepi', { onChange: (v) => { venueWrap.hidden = v !== 'biere'; } });
     const payer = chips(users.map((u) => ({ id: u.id, label: u.name })), store.me);
     const who = chips(users.map((u) => ({ id: u.id, label: u.name })), present.length ? present : users.map((u) => u.id), { multi: true });
     const cam = chips([{ id: 'user', label: '🤳 Selfie' }, { id: 'environment', label: '📷 Dos' }], 'user');
     const price = h('input', { type: 'number', inputmode: 'decimal', step: '0.5', placeholder: 'Prix total (facultatif)' });
     return h('div', {},
-      h('label', {}, 'Quoi'), kind,
+      h('label', {}, 'Quoi'), kind, venueWrap,
       h('label', {}, 'Qui paie'), payer,
       h('label', {}, 'Qui boit'), who,
       h('label', {}, 'Caméra'), cam,
@@ -63,7 +70,7 @@ function startSheet() {
         if (!list.length) return toast('Personne ne boit ? Sérieux ?');
         const now = serverNow();
         dispatch('tournee.start', {
-          id: uid(), by: store.me, kind: kind.value(), payer: payer.value(), for: list, cam: cam.value(),
+          id: uid(), by: store.me, kind: kind.value(), venue: kind.value() === 'biere' ? venue.value() : undefined, payer: payer.value(), for: list, cam: cam.value(),
           shots: Object.fromEntries(list.map((u) => [u, 1])),
           price: parseFloat(String(price.value).replace(',', '.')) || 0,
           at: now + 7000, ts: now, date: parisNow(now).date

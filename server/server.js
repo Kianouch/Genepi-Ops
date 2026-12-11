@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as webpush from 'web-push';
 import { emptyState, apply, NOTIFY_TYPES } from '../shared/reducer.js';
-import { parisNow, distM, toCSV } from '../shared/compute.js';
+import { parisNow, distM, toCSV, skiStats } from '../shared/compute.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -97,7 +97,7 @@ function notifText(op) {
     case 'rdv.add': return { title: `📍 RDV ${d.place}`, body: `${nameOf(d.by)} : rendez-vous à ${d.time}` };
     case 'sos.add': return { title: `🆘 SOS ${nameOf(d.user)}`, body: 'Ouvre l\'appli pour voir sa position', urgent: true };
     case 'alert.add': return { title: `⚠️ ${nameOf(d.user)} ne bouge plus`, body: 'Immobile depuis 20 min sur le domaine. Chute ou pause bar ?', urgent: true };
-    case 'tournee.start': return { title: d.kind === 'fat' ? '🍺 Tournée de Fart !' : '🥃 Tournée !', body: `${nameOf(d.by)} lance une tournée, sortez les verres` };
+    case 'tournee.start': return { title: d.kind === 'fat' ? '🍺 Tournée de Fart !' : d.kind === 'biere' ? `🍻 Tournée de bière${d.venue ? ' au ' + d.venue : ''} !` : '🥃 Tournée !', body: `${nameOf(d.by)} lance une tournée, sortez les verres` };
   }
   return null;
 }
@@ -240,6 +240,10 @@ const server = http.createServer(async (req, res) => {
         return send(res, r.ok ? 200 : 500, r);
       }
       if (p === '/api/bulletin') return send(res, 200, bulletin || {});
+      if (p === '/api/stats') {
+        const date = url.searchParams.get('date') || parisNow().date;
+        return send(res, 200, { date, stats: statsFor(date) });
+      }
       if (p === '/api/comptes.csv') {
         const name = `genepi-ops-comptes-${parisNow().date}.csv`;
         return send(res, 200, '\ufeff' + toCSV(state, users).replace(/\n/g, '\r\n'), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` });
@@ -284,6 +288,25 @@ setInterval(() => {
     ws.isAlive = false; ws.ping();
   }
 }, 30000);
+
+// ---------- Stats de ski (gros grain, depuis les points du radar) ----------
+// Les positions ne vivent que 48 h : les journées passées sont archivées dans meta.statsArchive.
+function statsFor(date) {
+  const today = parisNow().date;
+  if (date !== today && meta.statsArchive?.[date]) return meta.statsArchive[date];
+  const res = {};
+  for (const u of users) res[u.id] = skiStats((positions[u.id] || []).filter((x) => parisNow(x.ts).date === date), settings.domain);
+  if (date < today && Object.values(res).some((x) => x.points)) { (meta.statsArchive ||= {})[date] = res; save(); }
+  return res;
+}
+// Archive la veille dès qu'on change de jour (et à chaque redémarrage).
+function archiveYesterday() {
+  const d = new Date(Date.now() - 86400e3);
+  const y = parisNow(d.getTime()).date;
+  if (!meta.statsArchive?.[y]) statsFor(y);
+}
+setInterval(archiveYesterday, 30 * 60e3);
+setTimeout(archiveYesterday, 5000);
 
 // ---------- Positions ----------
 const KEEP_MS = 48 * 3600e3;
