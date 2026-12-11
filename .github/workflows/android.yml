@@ -17,7 +17,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Le dépôt est en SHA-256 : actions/checkout ne sait pas le récupérer, on clone à la main (dépôt public).
+      - name: Récupération du code
+        run: |
+          git clone --depth 20 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" .
+          git checkout "$GITHUB_SHA"
+          git log --oneline -1
 
       - uses: actions/setup-node@v4
         with:
