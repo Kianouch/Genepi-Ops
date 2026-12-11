@@ -8,9 +8,9 @@
   "githubRepo": "Kianouch/Genepi-Ops",
   "vapid": { "contact": "admin@example.com", "publicKey": "", "privateKey": "" },
   "users": [
-    { "id": "a", "name": "Skieur A", "emoji": "🎥", "from": "2027-01-02", "until": "2027-01-12" },
-    { "id": "b", "name": "Skieur B", "emoji": "🦶", "from": "2027-01-02", "until": "2027-01-12" },
-    { "id": "c", "name": "Skieur C", "emoji": "🐴", "from": "2027-01-02", "until": "2027-01-07" }
+    { "id": "a", "name": "Skieur A", "emoji": "🎥", "code": "", "from": "2027-01-02", "until": "2027-01-12" },
+    { "id": "b", "name": "Skieur B", "emoji": "🦶", "code": "", "from": "2027-01-02", "until": "2027-01-12" },
+    { "id": "c", "name": "Skieur C", "emoji": "🐴", "code": "", "from": "2027-01-02", "until": "2027-01-07" }
   ],
   "appart": { "lat": 45.2065, "lon": 6.6528, "radius": 200 },
   "skiHours": [8.5, 17.5],

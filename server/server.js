@@ -61,7 +61,11 @@ function save() {
 save();
 
 // ---------- Auth ----------
-const sign = (user) => user + '.' + crypto.createHmac('sha256', cfg.secret).update(user).digest('base64url').slice(0, 32);
+// Code perso par pote (users[].code) ; à défaut, le code d'invitation commun.
+// Le jeton dépend du code : changer un code déconnecte l'appareil qui l'utilisait.
+const codeOf = (user) => users.find((u) => u.id === user)?.code || cfg.inviteCode;
+const sign = (user) => user + '.' + crypto.createHmac('sha256', cfg.secret).update(user + ':' + codeOf(user)).digest('base64url').slice(0, 32);
+const sameText = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 function auth(req, url) {
   const raw = (req.headers.authorization || '').replace(/^Bearer /, '') || url.searchParams.get('t') || '';
   const user = raw.split('.')[0];
@@ -153,7 +157,11 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/config') return send(res, 200, { users: users.map(({ id, name, emoji }) => ({ id, name, emoji })), version: VERSION });
     if (p === '/api/login' && req.method === 'POST') {
       const { code, user } = await json(req);
-      if (code !== cfg.inviteCode || !users.find((u) => u.id === user)) return send(res, 403, { error: 'Code faux. Pas de Génépi pour toi.' });
+      if (!users.find((u) => u.id === user) || !sameText(code, codeOf(user))) {
+        log('login refusé', user);
+        await new Promise((r) => setTimeout(r, 1000)); // freine les essais en rafale
+        return send(res, 403, { error: 'Code faux. Pas de Génépi pour toi.' });
+      }
       log('login', user);
       return send(res, 200, { token: sign(user), user });
     }
@@ -163,7 +171,7 @@ const server = http.createServer(async (req, res) => {
       if (!me) return send(res, 401, { error: 'non connecté' });
 
       if (p === '/api/state') {
-        return send(res, 200, { state: publicState(), positions: lastPositions(), users, settings, me, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now() });
+        return send(res, 200, { state: publicState(), positions: lastPositions(), users: users.map(({ code, ...u }) => u), settings, me, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now() });
       }
       if (p === '/api/ops' && req.method === 'POST') {
         const { ops = [] } = await json(req);

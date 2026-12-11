@@ -22,7 +22,7 @@ async function showLogin() {
   try { users = (await req('/api/config')).users; }
   catch (e) { box.replaceChildren(h('h1', {}, '🥃 Génépi Ops'), h('p', {}, 'Serveur injoignable : ' + e.message), h('button', { class: 'btn', onclick: () => location.reload() }, 'Réessayer')); return; }
   let who = null;
-  const code = h('input', { placeholder: "Code d'invitation", autocapitalize: 'off', autocomplete: 'off' });
+  const code = h('input', { placeholder: 'Ton code perso', type: 'password', autocapitalize: 'off', autocomplete: 'off' });
   const btns = h('div', { class: 'who' }, ...users.map((u) => h('button', { class: 'btn big', onclick: (e) => { who = u.id; btns.querySelectorAll('button').forEach((b) => b.classList.remove('on')); e.currentTarget.classList.add('on'); } }, `${u.emoji} ${u.name}`)));
   box.replaceChildren(
     h('h1', {}, '🥃 Génépi Ops'),

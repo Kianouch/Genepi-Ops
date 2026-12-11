@@ -9,6 +9,7 @@ const base = JSON.parse(fs.readFileSync(new URL('../deploy/config.example.json',
 const vapid = webpush.generateVAPIDKeys();
 base.secret = crypto.randomBytes(32).toString('base64url');
 base.inviteCode = process.env.INVITE_CODE || ('genepi-' + crypto.randomInt(1000, 9999));
+for (const u of base.users) u.code ||= u.id + '-' + crypto.randomInt(1000, 9999);
 base.vapid = { ...base.vapid, publicKey: vapid.publicKey, privateKey: vapid.privateKey };
 fs.writeFileSync(out, JSON.stringify(base, null, 2));
 fs.chmodSync(out, 0o600);
