@@ -24,7 +24,7 @@ export function ledger(state) {
         date: t.date,
         amount: t.price,
         cat: 'genepi',
-        label: `Tournée n°${t.num}${t.kind === 'fat' ? ' (Fat au Fat)' : ''}`,
+        label: `Tournée n°${t.num}${t.kind === 'fat' ? ' (Fart)' : ''}`,
         payer: t.payer,
         for: drinkers.length ? drinkers : t.for || []
       });

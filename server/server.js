@@ -97,7 +97,7 @@ function notifText(op) {
     case 'rdv.add': return { title: `📍 RDV ${d.place}`, body: `${nameOf(d.by)} : rendez-vous à ${d.time}` };
     case 'sos.add': return { title: `🆘 SOS ${nameOf(d.user)}`, body: 'Ouvre l\'appli pour voir sa position', urgent: true };
     case 'alert.add': return { title: `⚠️ ${nameOf(d.user)} ne bouge plus`, body: 'Immobile depuis 20 min sur le domaine. Chute ou pause bar ?', urgent: true };
-    case 'tournee.start': return { title: d.kind === 'fat' ? '🍺 Tournée de Fat au Fat !' : '🥃 Tournée !', body: `${nameOf(d.by)} lance une tournée, sortez les verres` };
+    case 'tournee.start': return { title: d.kind === 'fat' ? '🍺 Tournée de Fart !' : '🥃 Tournée !', body: `${nameOf(d.by)} lance une tournée, sortez les verres` };
   }
   return null;
 }

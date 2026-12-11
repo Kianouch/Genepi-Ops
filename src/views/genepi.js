@@ -6,7 +6,7 @@ import { log } from '../log.js';
 
 export const KINDS = [
   { id: 'genepi', emoji: '🥃', label: 'Génépi' },
-  { id: 'fat', emoji: '🍺', label: 'Fat au Fat' }
+  { id: 'fat', emoji: '🍺', label: 'Fart' }
 ];
 const kindOf = (t) => KINDS.find((k) => k.id === (t.kind || 'genepi')) || KINDS[0];
 

@@ -236,8 +236,11 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 
 ## Changelog
 
+### 0.1.4 — 11 décembre 2026
+- La tournée « Fat au Fat » devient **tournée de Fart** (🍺).
+
 ### 0.1.3 — 11 décembre 2026
-- **Tournée de Fat au Fat** : au lancement d'une tournée, on choisit entre 🥃 Génépi et 🍺 Fat au Fat. Le type apparaît dans la liste, le compte à rebours, la notif, le triptyque et les comptes. Pas de tarif pour l'instant.
+- **Tournée de Fart** : au lancement d'une tournée, on choisit entre 🥃 Génépi et 🍺 Fart. Le type apparaît dans la liste, le compte à rebours, la notif, le triptyque et les comptes. Pas de tarif pour l'instant.
 - « Resto » retiré des lieux de RDV proposés par défaut.
 
 ### 0.1.2 — 11 décembre 2026
