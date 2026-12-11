@@ -1,6 +1,31 @@
+<div align="center">
+
 # 🥃 Génépi Ops
 
-L'appli privée d'une bande de skieurs pour une semaine au ski : se retrouver sur le domaine, tenir les comptes, savoir le matin où skier, garder des souvenirs et rester en sécurité en hors-piste.
+**L'appli de survie d'une bande de skieurs.**
+*Parce que « t'es où ? » au télésiège, ça va deux minutes.*
+
+[![Dernière version](https://img.shields.io/github/v/release/Kianouch/Genepi-Ops?label=APK&color=7cb342&logo=android&logoColor=white)](../../releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/Kianouch/Genepi-Ops/android.yml?label=build&logo=githubactions&logoColor=white)](../../actions)
+![Android](https://img.shields.io/badge/Android-natif-3DDC84?logo=android&logoColor=white)
+![iPhone](https://img.shields.io/badge/iPhone-web%20app-000?logo=apple&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-0%25-red)
+![Génépi](https://img.shields.io/badge/G%C3%A9n%C3%A9pi-obligatoire-c0ca33)
+
+🗺️ Radar des potes · 💶 Comptes au centime · 🥃 Tournées photographiées à trois · ☀️ Bulletin neige à 8 h · 🆘 SOS hors-piste
+
+</div>
+
+> **En une phrase** : on retrouve les potes sur le domaine sans s'appeler toutes les dix minutes, on sait qui doit combien au bar, on immortalise chaque tournée de Génépi en triptyque, et si quelqu'un ne bouge plus depuis 20 minutes, tout le monde est prévenu (chute… ou pause bar).
+
+### ✨ Le meilleur
+
+- 🥃 **Tournée !** : un bouton, un compte à rebours synchronisé sur tous les téléphones, *clic*, trois photos prises à la même seconde et collées en triptyque avec le numéro de la tournée et le nom de celui qui raque.
+- 👑 **Badges** : Mécène, Pique-assiette, Foie d'acier. La honte est publique et mise à jour en temps réel.
+- 📡 **Radar** : la bande sur la carte des pistes, des RDV notifiés, et une alerte quand l'un de vous fait la sieste dans la poudreuse.
+- 💶 **Comptes** : au prorata des jours de présence, avec des jauges qui virent au rouge quand le budget bar explose (et il explose).
+- ⭐ **Moment épique** : un tap pendant le saut de l'année, et le soir on sait où chercher dans les rushes GoPro.
+- ✈️ **Hors ligne** : pas de réseau au sommet ? Tout part dès que ça capte.
 
 - **Android** : vraie appli (Capacitor), APK compilé et signé par GitHub Actions, publié dans les [Releases](../../releases).
 - **iPhone** : la même interface en web app, installée depuis Safari sur l'écran d'accueil.
