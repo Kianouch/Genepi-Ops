@@ -1,32 +1,223 @@
-# Génépi Ops
+# 🥃 Génépi Ops
 
-L'appli de la bande pour le ski : radar des potes, RDV, comptes au prorata, compteur de Génépi, tournée de shots photographiée à trois, bulletin du matin, moments épiques et SOS.
+L'appli privée d'une bande de skieurs pour une semaine au ski : se retrouver sur le domaine, tenir les comptes, savoir le matin où skier, garder des souvenirs et rester en sécurité en hors-piste.
 
-- **Android** : APK compilé et signé par GitHub Actions, publié dans les [Releases](../../releases). L'appli vérifie les mises à jour à chaque démarrage.
-- **iPhone** : web app servie par le serveur (Safari, puis « Sur l'écran d'accueil »).
-- **Serveur** : Node.js natif (sans Docker), `server/`. Données dans `data/` (hors dépôt).
+- **Android** : vraie appli (Capacitor), APK compilé et signé par GitHub Actions, publié dans les [Releases](../../releases).
+- **iPhone** : la même interface en web app, installée depuis Safari sur l'écran d'accueil.
+- **Serveur** : Node.js en natif (sans Docker), derrière Apache ou nginx et Cloudflare.
 
-## Développement
+> Dépôt public : aucune clé, aucun code d'accès, aucun prénom ni donnée perso ici. Tout ça vit dans `server/config.json`, sur le serveur uniquement.
 
-```bash
-npm install
-(cd server && npm install && node gen-config.js)   # crée server/config.json (secrets, hors dépôt)
-npm run server &                                    # API sur :8787
-npm run dev                                         # web app sur :5173
+---
+
+## Sommaire
+
+1. [Fonctions](#fonctions)
+2. [Installer l'appli](#installer-lappli)
+3. [Architecture](#architecture)
+4. [Installer le serveur](#installer-le-serveur)
+5. [Configuration du serveur](#configuration-du-serveur)
+6. [Compiler et publier l'APK](#compiler-et-publier-lapk)
+7. [Développement local](#développement-local)
+8. [Logs et débogage](#logs-et-débogage)
+9. [Vie privée et sécurité](#vie-privée-et-sécurité)
+10. [Arborescence](#arborescence)
+11. [Changelog](#changelog)
+
+---
+
+## Fonctions
+
+| Onglet | Ce qu'il fait |
+|---|---|
+| 🗺️ **Radar** | Position de chacun sur la carte (OpenTopoMap + pistes OpenSnowMap) avec l'heure de la dernière mise à jour et la distance. Bouton **RDV** (lieu + heure, notifié aux autres). Bouton **⭐ Moment épique**. Partage coupé automatiquement hors heures de ski et à l'appart, ou à la main. |
+| 💶 **Comptes** | Ajout d'une dépense en quelques taps (montant, catégorie, qui paie, pour qui). Partage au prorata des jours de présence. Jauges bouffe (30 €/jour/pers.) et bar + Génépi (60 €/jour/pers.), du jour et du séjour. Soldes et « qui doit quoi ». Export CSV. |
+| 🥃 **Génépi** | Compteur de tournées (qui a payé, combien, shots bus), qui est en retard, badges **Mécène**, **Pique-assiette**, **Foie d'acier**. Bouton **Tournée !** : compte à rebours synchronisé sur tous les téléphones, photo automatique au même instant, **triptyque** avec numéro, date, heure et payeur, à partager. |
+| ☀️ **Bulletin** | Météo sommet (~2 700 m) et village (1 550 m) : température, ciel, vent, hauteur de neige, neige fraîche, isotherme 0 °C, prévisions à 3 jours (Open-Meteo). Risque d'avalanche du jour noté par la bande, lien vers le bulletin officiel, webcam, pistes ouvertes. Notification à 8 h. |
+| ⋯ **Plus** | Checklist hors-piste du jour (DVA, pelle, sonde, risque lu) avec l'état des autres. **SOS**. Numéros d'urgence. Liste des moments épiques (pour retrouver les rushes GoPro). Réglages : mises à jour, envoi des logs, partage de position, notifications. |
+
+Toujours visible : bouton **SOS** en haut, bandeaux rouges/jaunes pour un SOS ou une **alerte d'immobilité** (quelqu'un qui ne bouge plus depuis 20 min sur le domaine pendant les heures de ski).
+
+**Hors ligne** : tout ce qui est saisi sans réseau est gardé sur le téléphone et envoyé au retour du réseau.
+
+### Android et iPhone
+
+| Fonction | Android | iPhone (web app) |
+|---|---|---|
+| Installation | APK, mises à jour proposées au démarrage | Safari > Partager > Sur l'écran d'accueil |
+| Position sur le radar | En continu, même appli fermée | Seulement appli ouverte |
+| Notifications | Natives (RDV, SOS, alerte, 8 h) | Push web, si l'appli est sur l'écran d'accueil |
+| Photo de tournée | Oui | Oui, appli ouverte et caméra autorisée |
+
+---
+
+## Installer l'appli
+
+**Android**
+
+1. Télécharger le dernier `genepi-ops-x.y.z.apk` dans les [Releases](../../releases).
+2. L'ouvrir et autoriser l'installation depuis le navigateur (la première fois).
+3. Choisir son nom, entrer son **code perso**.
+4. Autoriser la position **« Toujours »** et les **notifications** (sinon pas de radar en arrière-plan).
+
+Les mises à jour : l'appli interroge les Releases GitHub à chaque démarrage et propose la nouvelle version. On l'installe par-dessus, les données restent.
+
+**iPhone**
+
+1. Ouvrir l'adresse du serveur dans **Safari**.
+2. Partager > **Sur l'écran d'accueil**.
+3. Ouvrir l'appli depuis l'écran d'accueil, se connecter, puis Plus > **Activer les notifications**.
+
+---
+
+## Architecture
+
+```
+ Android (Capacitor)  ─┐
+                       ├─ HTTPS + WebSocket ─ Cloudflare ─ Apache/nginx ─ Node (127.0.0.1:8787)
+ iPhone (web app)     ─┘                                                     │
+                                                                             ├─ data/state.json, data/photos/
+                                                                             ├─ Open-Meteo (bulletin)
+                                                                             └─ GitHub Issues (logs)
 ```
 
-## Déploiement serveur
+- **Interface** : JavaScript sans framework, construit par Vite. Le même code sert l'APK et la web app.
+- **État partagé** : chaque modification est une *op* (`expense.add`, `tournee.start`, `rdv.add`…) avec un identifiant unique. Le même réducteur (`shared/reducer.js`) tourne sur le téléphone et sur le serveur : on applique tout de suite en local, on met en file d'attente, on envoie. Rejouer une op ne fait rien, donc la file hors ligne est sans risque.
+- **Temps réel** : WebSocket pour les ops, les positions et le bulletin. Horloge alignée sur le serveur (mesure au plus petit aller-retour) pour que le compte à rebours des tournées tombe au même moment partout.
+- **Arrière-plan Android** : plugin `background-geolocation` (service de premier plan) et HTTP natif pour l'envoi des positions, qui continue quand l'écran est éteint. Les événements manqués (RDV, SOS, alerte, tournée) reviennent dans la réponse à l'envoi de position et déclenchent une notification locale.
+- **Positions** : au plus une toutes les 2 minutes (un peu plus vite si on a bougé de plus de 150 m), gardées 48 h.
+- **Alerte d'immobilité** : vérifiée chaque minute par le serveur (20 min dans un rayon de 40 m, sur le domaine, hors appart, pendant les heures de ski).
+- **Stockage** : un fichier JSON écrit de façon atomique, et les photos en fichiers. Assez pour une poignée d'utilisateurs, zéro dépendance native.
+
+---
+
+## Installer le serveur
+
+Sur une Debian/Ubuntu avec un accès root :
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Kianouch/Genepi-Ops/main/deploy/install.sh -o genepi.sh
-sudo bash genepi.sh          # installation ou mise à jour (ensuite : sudo genepi-update)
+sudo bash genepi.sh
 ```
 
-Le script installe Node, le service systemd, le vhost Apache ou nginx et le certificat Let's Encrypt. Détails : `deploy/README-proxy.md`.
+Le script `deploy/install.sh` (relançable sans risque) :
 
-## Secrets GitHub (signature de l'APK)
+1. installe git, curl et Node.js 22 si besoin ;
+2. crée l'utilisateur système `genepi` et clone le dépôt dans `/opt/genepi-ops` ;
+3. installe les dépendances et construit la web app ;
+4. garde `server/config.json` s'il existe ; sinon il le copie depuis `CONFIG_SRC=/chemin/config.json` ou en génère un neuf ;
+5. installe et démarre le service systemd `genepi-ops` ;
+6. **reverse proxy** : détecte qui tient les ports 80/443.
+   - **Apache** : ajoute seulement le vhost `genepi.conf`, n'active que les modules manquants (proxy, proxy_http, proxy_wstunnel, headers, ssl), lance `apache2ctl configtest` avant et après, et revient en arrière si le test échoue. Les autres sites ne sont pas touchés.
+   - **nginx** : ajoute un fichier dans `sites-available`.
+   - **rien** : installe nginx.
+7. demande un certificat **Let's Encrypt** avec certbot, pour ce domaine seulement (compatible Cloudflare SSL « Full (strict) ») ;
+8. installe la commande **`genepi-update`** et teste l'URL publique.
 
-`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
-Sans eux, l'APK est signé avec une clé de debug jetable.
+Variables possibles : `DOMAIN`, `BRANCH`, `DIR`, `PORT`, `CONFIG_SRC`.
 
-Aucune clé ni donnée personnelle dans ce dépôt : il est public.
+**Mise à jour** : `sudo genepi-update`. **Logs** : `journalctl -u genepi-ops -f`.
+
+Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passent sans réglage. Une erreur **526** veut dire que le certificat d'origine n'est pas valide : voir `deploy/README-proxy.md`.
+
+---
+
+## Configuration du serveur
+
+`server/config.json` (droits 600, jamais dans le dépôt). Modèle : `deploy/config.example.json`. `node server/gen-config.js` en crée un avec des secrets neufs.
+
+| Clé | Rôle |
+|---|---|
+| `port`, `host` | Écoute du serveur (par défaut `127.0.0.1:8787`) |
+| `secret` | Clé de signature des sessions |
+| `users[]` | `id`, `name`, `emoji`, `code` (code perso de connexion), `from` / `until` (jours de présence, inclus) |
+| `inviteCode` | Code commun, utilisé seulement pour un pote sans `code` perso |
+| `appart` | `lat`, `lon`, `radius` : zone où le partage de position se coupe et où l'alerte ne se déclenche pas |
+| `skiHours` | Heures de ski, en heures décimales (ex. `[8.5, 17.5]`) |
+| `domain` | Rectangle du domaine skiable (alerte d'immobilité) |
+| `mapCenter`, `meteoPoint` | Centre de la carte, point météo |
+| `phones[]` | Numéros affichés dans l'écran SOS |
+| `places[]` | Lieux proposés pour les RDV |
+| `vapid` | Clés des notifications push web (iPhone) |
+| `githubToken`, `githubRepo` | Envoi des logs en issues GitHub (token fine-grained, permission Issues en écriture) |
+| `seed[]` | Ops appliquées au premier démarrage (ex. dépenses déjà faites) |
+| `avalancheUrl`, `webcamUrl`, `pistesUrl` | Liens du bulletin |
+
+Changer le `code` d'un pote déconnecte l'appareil qui l'utilisait. Après une modification : `systemctl restart genepi-ops`.
+
+---
+
+## Compiler et publier l'APK
+
+Le workflow `.github/workflows/android.yml` tourne à chaque push :
+
+1. construit la web app, `cap sync android`, puis `gradlew assembleRelease` (Node 24, JDK 21) ;
+2. signe avec la clé fournie par les **secrets GitHub** : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Sans eux, il signe avec une clé de debug jetable et l'APK ne s'installera pas par-dessus ;
+3. publie la release `v<version>` (version prise dans `package.json`). Re-pousser la même version remplace l'APK.
+
+`versionCode` = majeur × 10000 + mineur × 100 + correctif.
+
+**Sortir une version** : monter `version` dans `package.json`, ajouter l'entrée du changelog ci-dessous, pousser. Les téléphones la proposent au démarrage suivant.
+
+Le dépôt est en objets **SHA-256** : `actions/checkout` ne sait pas le récupérer, d'où le `git clone` manuel dans le workflow.
+
+---
+
+## Développement local
+
+```bash
+npm install
+(cd server && npm install && node gen-config.js)   # crée server/config.json
+npm run server &                                    # API + WebSocket sur :8787
+npm run dev                                         # web app sur :5173 (proxy vers :8787)
+```
+
+Android : `npm run sync` puis ouvrir `android/` dans Android Studio. Capacitor 9 demande Node 24.
+
+---
+
+## Logs et débogage
+
+- L'appli garde les 500 dernières lignes de log (console + erreurs). Les coordonnées GPS et le jeton sont masqués.
+- Plus > **Envoyer les logs** : le serveur crée une issue GitHub avec l'étiquette `logs` (avec la version, l'appareil et une note facultative). Il faut `githubToken` dans la config.
+- Côté serveur : `journalctl -u genepi-ops -f`.
+
+---
+
+## Vie privée et sécurité
+
+- Appli réservée à la bande : connexion par **code perso**, comparé en temps constant, avec une seconde d'attente après un échec. Les codes ne sont jamais renvoyés aux téléphones.
+- Positions effacées après 48 h. Partage coupé hors heures de ski, à l'appart, ou à la main.
+- Photos servies uniquement aux connectés.
+- HTTPS de bout en bout (Cloudflare + certificat d'origine).
+- Aucune donnée perso ni clé dans ce dépôt public.
+
+---
+
+## Arborescence
+
+```
+src/            interface (main.js, api.js, native.js, log.js, ui.js, views/)
+shared/         réducteur et calculs communs téléphone/serveur
+server/         serveur Node (server.js, gen-config.js)
+public/         icônes, manifeste, service worker
+android/        projet Capacitor Android
+deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
+.github/        workflow de compilation de l'APK
+```
+
+---
+
+## Changelog
+
+### 0.1.1 — 11 décembre 2026
+- Un **code perso** par pote : on ne peut plus se connecter sous le nom d'un autre. La session est liée au code, et changer un code déconnecte l'appareil.
+- Les codes ne sont plus jamais renvoyés aux téléphones. Une seconde d'attente après un code faux.
+- Script serveur `deploy/install.sh` dans le dépôt : vhost Apache ajouté sans toucher aux autres sites (configtest avant et après, avec retour arrière), certificat Let's Encrypt, commande `genepi-update`.
+- CI : clone manuel pour le dépôt en SHA-256.
+
+### 0.1.0 — 11 décembre 2026
+- Première version, avec toutes les fonctions du cahier des charges 0.1 : radar + RDV + alerte d'immobilité, comptes au prorata avec jauges et export, compteur de Génépi et badges, tournée de shots synchronisée avec triptyque, bulletin du matin, moments épiques, SOS et checklist hors-piste.
+- Fonctionnement hors ligne avec file d'attente.
+- Check de mise à jour au démarrage, envoi des logs vers GitHub.
+- APK signé et publié automatiquement par GitHub Actions.
