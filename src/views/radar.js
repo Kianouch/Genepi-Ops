@@ -75,7 +75,7 @@ export function update() {
 }
 
 function openRdv() {
-  const places = (store.settings.places || ['Appart', 'Resto']).map((p) => ({ id: p, label: p }));
+  const places = (store.settings.places || ['Appart']).map((p) => ({ id: p, label: p }));
   const plus = [15, 30, 45, 60].map((m) => ({ id: m, label: `+${m} min` }));
   sheet('Rendez-vous', (close) => {
     const pl = chips(places, places[0].id);

@@ -28,7 +28,7 @@ const settings = {
   domain: cfg.domain || { minLat: 45.15, maxLat: 45.23, minLon: 6.6, maxLon: 6.7 },
   mapCenter: cfg.mapCenter || [45.19, 6.65],
   phones: cfg.phones || [{ label: 'Urgences', number: '112' }],
-  places: cfg.places || ['Appart', 'Bas des pistes', 'Sommet Punta Bagna', 'Resto', 'Télésiège'],
+  places: cfg.places || ['Appart', 'Bas des pistes', 'Sommet Punta Bagna', 'Télésiège'],
   githubRepo: cfg.githubRepo || 'Kianouch/Genepi-Ops'
 };
 
@@ -97,7 +97,7 @@ function notifText(op) {
     case 'rdv.add': return { title: `📍 RDV ${d.place}`, body: `${nameOf(d.by)} : rendez-vous à ${d.time}` };
     case 'sos.add': return { title: `🆘 SOS ${nameOf(d.user)}`, body: 'Ouvre l\'appli pour voir sa position', urgent: true };
     case 'alert.add': return { title: `⚠️ ${nameOf(d.user)} ne bouge plus`, body: 'Immobile depuis 20 min sur le domaine. Chute ou pause bar ?', urgent: true };
-    case 'tournee.start': return { title: '🥃 Tournée !', body: `${nameOf(d.by)} lance une tournée, sortez les verres` };
+    case 'tournee.start': return { title: d.kind === 'fat' ? '🍺 Tournée de Fat au Fat !' : '🥃 Tournée !', body: `${nameOf(d.by)} lance une tournée, sortez les verres` };
   }
   return null;
 }

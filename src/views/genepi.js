@@ -4,6 +4,12 @@ import { genepiStats, presentOn, parisNow } from '../../shared/compute.js';
 import { shareFile, notify } from '../native.js';
 import { log } from '../log.js';
 
+export const KINDS = [
+  { id: 'genepi', emoji: '🥃', label: 'Génépi' },
+  { id: 'fat', emoji: '🍺', label: 'Fat au Fat' }
+];
+const kindOf = (t) => KINDS.find((k) => k.id === (t.kind || 'genepi')) || KINDS[0];
+
 let root;
 export function mount(el) { root = el; update(); }
 
@@ -32,7 +38,7 @@ export function update() {
     tournees.length ? null : h('p', { class: 'muted' }, 'Aucune tournée. Inadmissible.'),
     ...tournees.map((t) => h('div', { class: 'item', onclick: () => details(t) },
       h('div', { class: 'thumbs' }, ...(t.for || []).map((u) => t.photos?.[u] ? h('img', { src: photoUrl(t.photos[u]), loading: 'lazy' }) : h('span', { class: 'nophoto' }, '🥃'))),
-      h('div', { class: 'grow' }, h('b', {}, `Tournée n°${t.num}`), h('small', {}, `${dayLabel(t.date)} ${hhmm(t.at || t.ts)} · ${t.payer ? 'payée par ' + nameOf(t.payer) : 'payeur ?'}${t.price ? ' · ' + euros(t.price) : ''}`))))
+      h('div', { class: 'grow' }, h('b', {}, `${kindOf(t).emoji} Tournée n°${t.num} · ${kindOf(t).label}`), h('small', {}, `${dayLabel(t.date)} ${hhmm(t.at || t.ts)} · ${t.payer ? 'payée par ' + nameOf(t.payer) : 'payeur ?'}${t.price ? ' · ' + euros(t.price) : ''}`))))
   );
 }
 
@@ -41,11 +47,13 @@ function startSheet() {
   const today = parisNow(serverNow()).date;
   const present = presentOn(users, today);
   sheet('Lancer une tournée', (close) => {
+    const kind = chips(KINDS.map((k) => ({ id: k.id, label: `${k.emoji} ${k.label}` })), 'genepi');
     const payer = chips(users.map((u) => ({ id: u.id, label: u.name })), store.me);
     const who = chips(users.map((u) => ({ id: u.id, label: u.name })), present.length ? present : users.map((u) => u.id), { multi: true });
     const cam = chips([{ id: 'user', label: '🤳 Selfie' }, { id: 'environment', label: '📷 Dos' }], 'user');
     const price = h('input', { type: 'number', inputmode: 'decimal', step: '0.5', placeholder: 'Prix total (facultatif)' });
     return h('div', {},
+      h('label', {}, 'Quoi'), kind,
       h('label', {}, 'Qui paie'), payer,
       h('label', {}, 'Qui boit'), who,
       h('label', {}, 'Caméra'), cam,
@@ -55,7 +63,7 @@ function startSheet() {
         if (!list.length) return toast('Personne ne boit ? Sérieux ?');
         const now = serverNow();
         dispatch('tournee.start', {
-          id: uid(), by: store.me, payer: payer.value(), for: list, cam: cam.value(),
+          id: uid(), by: store.me, kind: kind.value(), payer: payer.value(), for: list, cam: cam.value(),
           shots: Object.fromEntries(list.map((u) => [u, 1])),
           price: parseFloat(String(price.value).replace(',', '.')) || 0,
           at: now + 7000, ts: now, date: parisNow(now).date
@@ -78,10 +86,11 @@ export function watchTournees() {
 }
 
 async function runCountdown(t) {
-  if (document.visibilityState !== 'visible') notify('🥃 Tournée !', `${nameOf(t.by)} lance une tournée, ouvre vite l'appli`);
+  if (document.visibilityState !== 'visible') notify(`${kindOf(t).emoji} Tournée !`, `${nameOf(t.by)} lance une tournée ${kindOf(t).label}, ouvre vite l'appli`);
   const video = h('video', { autoplay: true, playsinline: true, muted: true });
   const num = h('div', { class: 'count' }, '');
-  const overlay = h('div', { class: 'countdown' }, video, num, h('div', { class: 'caption' }, `Tournée n°${t.num} · payée par ${nameOf(t.payer)}`));
+  const k = kindOf(t);
+  const overlay = h('div', { class: 'countdown' }, video, num, h('div', { class: 'caption' }, `${k.emoji} Tournée n°${t.num} (${k.label}) · payée par ${nameOf(t.payer)}`));
   document.body.append(overlay);
   let stream = null;
   try {
@@ -98,7 +107,7 @@ async function runCountdown(t) {
       setTimeout(tick, Math.min(100, left));
       return;
     }
-    num.textContent = '🥃';
+    num.textContent = k.emoji;
     overlay.classList.add('flash');
     if (navigator.vibrate) navigator.vibrate(300);
     capture();
@@ -142,7 +151,7 @@ async function triptych(t) {
     ctx.fillStyle = '#fff'; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(nameOf(who[i]), i * S + S / 2, S - 16);
   });
   ctx.fillStyle = '#c8e6c9'; ctx.font = 'bold 44px sans-serif'; ctx.textAlign = 'left';
-  ctx.fillText(`🥃 Tournée n°${t.num}`, 24, S + 64);
+  ctx.fillText(`${kindOf(t).emoji} Tournée n°${t.num} · ${kindOf(t).label}`, 24, S + 64);
   ctx.textAlign = 'right'; ctx.font = '32px sans-serif'; ctx.fillStyle = '#fff';
   const when = new Date(t.at || t.ts).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Paris' });
   ctx.fillText(`${when} · payée par ${nameOf(t.payer)}`, c.width - 24, S + 64);

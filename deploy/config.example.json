@@ -20,6 +20,6 @@
   "phones": [
     { "label": "Urgences", "number": "112" }
   ],
-  "places": ["Appart", "Bas des pistes", "Sommet Punta Bagna", "Resto", "Télésiège"],
+  "places": ["Appart", "Bas des pistes", "Sommet Punta Bagna", "Télésiège"],
   "seed": []
 }
