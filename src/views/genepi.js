@@ -1,7 +1,8 @@
 import { h, fill, sheet, chips, euros, euros0, uid, toast, dayLabel, hhmm } from '../ui.js';
 import { store, dispatch, nameOf, serverNow, uploadPhoto, photoUrl } from '../api.js';
 import { genepiStats, presentOn, parisNow } from '../../shared/compute.js';
-import { shareFile, notify } from '../native.js';
+import { shareFile, notify, currentPosition } from '../native.js';
+import { distM } from '../../shared/compute.js';
 import { log } from '../log.js';
 
 export const KINDS = [
@@ -10,6 +11,19 @@ export const KINDS = [
   { id: 'biere', emoji: '🍻', label: 'Bière' }
 ];
 export const VENUES = ['Fart', 'Celtic'];
+const VENUE_RADIUS = 80; // m
+
+// Bar le plus proche parmi ceux calibrés, s'il est à moins de 80 m et sans ambiguïté.
+export function detectVenue(p) {
+  if (!p) return { venue: null, why: 'position inconnue' };
+  const cands = VENUES.map((v) => ({ v, c: store.state.venues?.[v] })).filter((x) => x.c)
+    .map((x) => ({ v: x.v, d: distM(p, x.c) })).sort((a, b) => a.d - b.d);
+  if (!cands.length) return { venue: null, why: 'bars pas encore calibrés (Plus > Réglages)' };
+  const near = cands.filter((x) => x.d <= VENUE_RADIUS + (p.acc || 0) / 2);
+  if (!near.length) return { venue: null, why: `aucun bar à moins de ${VENUE_RADIUS} m` };
+  if (near.length > 1 && near[1].d - near[0].d < 30) return { venue: null, why: 'entre les deux bars, choisis' };
+  return { venue: near[0].v, why: `détecté (${Math.round(near[0].d)} m)` };
+}
 const kindOf = (t) => {
   const k = KINDS.find((x) => x.id === (t.kind || 'genepi')) || KINDS[0];
   return t.kind === 'biere' && t.venue ? { ...k, label: `Bière au ${t.venue}` } : k;
@@ -52,9 +66,22 @@ function startSheet() {
   const today = parisNow(serverNow()).date;
   const present = presentOn(users, today);
   sheet('Lancer une tournée', (close) => {
-    const venue = chips(VENUES.map((v) => ({ id: v, label: `📍 ${v}` })), VENUES[0]);
-    const venueWrap = h('div', { hidden: true }, h('label', {}, 'Où'), venue);
-    const kind = chips(KINDS.map((k) => ({ id: k.id, label: `${k.emoji} ${k.label}` })), 'genepi', { onChange: (v) => { venueWrap.hidden = v !== 'biere'; } });
+    let venue = null;
+    const venueInfo = h('small', {}, '');
+    const venueWrap = h('div', { hidden: true }, h('label', {}, 'Où'), venueInfo);
+    const detect = async () => {
+      venueInfo.textContent = '📡 Je cherche où vous êtes…';
+      const r = detectVenue(await currentPosition());
+      if (r.venue) {
+        venue = chips(VENUES.map((v) => ({ id: v, label: `📍 ${v}` })), r.venue);
+        venueInfo.textContent = `📍 ${r.venue} · ${r.why}`;
+      } else {
+        venue = chips(VENUES.map((v) => ({ id: v, label: `📍 ${v}` })), null);
+        venueInfo.textContent = `🤷 ${r.why} : choisis le bar`;
+      }
+      venueWrap.replaceChildren(h('label', {}, 'Où'), venueInfo, venue);
+    };
+    const kind = chips(KINDS.map((k) => ({ id: k.id, label: `${k.emoji} ${k.label}` })), 'genepi', { onChange: (v) => { venueWrap.hidden = v !== 'biere'; if (v === 'biere') detect(); } });
     const payer = chips(users.map((u) => ({ id: u.id, label: u.name })), store.me);
     const who = chips(users.map((u) => ({ id: u.id, label: u.name })), present.length ? present : users.map((u) => u.id), { multi: true });
     const cam = chips([{ id: 'user', label: '🤳 Selfie' }, { id: 'environment', label: '📷 Dos' }], 'user');
@@ -70,7 +97,7 @@ function startSheet() {
         if (!list.length) return toast('Personne ne boit ? Sérieux ?');
         const now = serverNow();
         dispatch('tournee.start', {
-          id: uid(), by: store.me, kind: kind.value(), venue: kind.value() === 'biere' ? venue.value() : undefined, payer: payer.value(), for: list, cam: cam.value(),
+          id: uid(), by: store.me, kind: kind.value(), venue: kind.value() === 'biere' ? venue?.value() || undefined : undefined, payer: payer.value(), for: list, cam: cam.value(),
           shots: Object.fromEntries(list.map((u) => [u, 1])),
           price: parseFloat(String(price.value).replace(',', '.')) || 0,
           at: now + 7000, ts: now, date: parisNow(now).date

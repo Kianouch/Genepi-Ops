@@ -236,6 +236,10 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 
 ## Changelog
 
+### 0.1.6 — 11 décembre 2026
+- **Tournée de bière : lieu détecté par GPS.** Au lancement, l'appli prend la position et choisit le bar calibré le plus proche (à moins de 80 m). Si la position est inconnue, si on est trop loin ou entre les deux bars, on choisit à la main.
+- **Calibrage des bars** dans Plus > Réglages : un bouton « Je suis au Fart » et un « Je suis au Celtic » enregistrent la position actuelle, partagée avec toute la bande.
+
 ### 0.1.5 — 11 décembre 2026
 - **Tournée de bière** (🍻) avec le choix du lieu : au Fart ou au Celtic. Les tarifs viendront sur place.
 - **Classement du jour** (onglet Radar) : stats de ski « gros grain » calculées par le serveur à partir des points du radar, sans GPS en plus ni appli tierce. Pour chacun : km (remontées comprises), dénivelé descendu, altitude max et temps sur le domaine, avec les titres 👑 Roi du dénivelé, 🚀 Bouffeur de km et 🦅 Le plus haut. On peut voir aujourd'hui, hier et avant-hier. Les journées passées sont archivées, puisque les positions sont effacées au bout de 48 h.

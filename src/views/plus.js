@@ -5,6 +5,8 @@ import { parisNow } from '../../shared/compute.js';
 import { APP_VERSION, checkUpdate, deviceInfo, enableWebPush, sharing, currentPosition } from '../native.js';
 import { getLogs, clearLogs, errorCount } from '../log.js';
 import { momentEpique } from './radar.js';
+import { VENUES } from './genepi.js';
+import { uid } from '../ui.js';
 
 let root, goRadar;
 export function mount(el, { onShowOnMap }) { root = el; goRadar = onShowOnMap; update(); }
@@ -52,6 +54,13 @@ export function update() {
       h('button', { class: 'btn', onclick: () => checkUpdate({ silent: false }) }, '🔄 Vérifier les mises à jour'),
       h('button', { class: 'btn', onclick: sendLogs }, `🐞 Envoyer les logs${errorCount() ? ` (${errorCount()} erreurs)` : ''}`),
       !isNative ? h('button', { class: 'btn', onclick: enableWebPush }, LS.get('webpush', false) ? '🔔 Notifications actives (réactiver)' : '🔔 Activer les notifications') : null,
+      h('h3', {}, '🍻 Bars (détection auto des tournées de bière)'),
+      ...VENUES.map((v) => {
+        const c = store.state.venues?.[v];
+        return h('div', { class: 'item' },
+          h('div', { class: 'grow' }, h('b', {}, v), h('small', {}, c ? `calibré par ${nameOf(c.by)}` : 'pas encore calibré')),
+          h('button', { class: 'btn small', onclick: () => calibrate(v) }, `Je suis au ${v}`));
+      }),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: sharing.on, onchange: (e) => { sharing.on = e.target.checked; } }), h('span', {}, 'Partager ma position sur le radar')),
       isNative ? h('button', { class: 'btn ghost small', onclick: changeServer }, `Serveur : ${BASE}`) : null,
       h('button', { class: 'btn ghost', onclick: logout }, 'Se déconnecter'))
@@ -93,4 +102,13 @@ function changeServer() {
     const inp = h('input', { value: BASE });
     return h('div', {}, inp, h('button', { class: 'btn', onclick: () => { localStorage.setItem('genepi.server', inp.value.trim().replace(/\/$/, '')); location.reload(); } }, 'Enregistrer'));
   });
+}
+
+async function calibrate(v) {
+  toast('📡 Je prends ta position…');
+  const p = await currentPosition();
+  if (!p) return toast('Pas de position GPS, réessaie dehors ou près de la fenêtre');
+  if (p.acc > 60) toast(`Précision moyenne (${Math.round(p.acc)} m), mais j'enregistre`);
+  dispatch('venue.set', { name: v, lat: p.lat, lon: p.lon, by: store.me, ts: serverNow() });
+  toast(`📍 ${v} enregistré ici`);
 }

@@ -30,7 +30,8 @@ export function emptyState() {
     sos: [],
     alerts: [],
     checklist: {},
-    risk: {}
+    risk: {},
+    venues: {} // nom du bar -> { lat, lon, by, ts } (calibré depuis l'appli)
   };
 }
 
@@ -108,6 +109,9 @@ export function apply(state, op) {
       mine[d.item] = !!d.value;
       break;
     }
+    case 'venue.set':
+      (state.venues ||= {})[d.name] = { lat: d.lat, lon: d.lon, by: d.by, ts: d.ts };
+      break;
     case 'risk.set':
       state.risk[d.date] = { value: d.value, by: d.by };
       break;
