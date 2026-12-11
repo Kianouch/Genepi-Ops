@@ -1,0 +1,29 @@
+{
+  "name": "genepi-ops",
+  "private": true,
+  "version": "0.1.1",
+  "type": "module",
+  "description": "L'appli de la bande pour le ski : radar, comptes, Génépi, bulletin.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "sync": "vite build && cap sync android",
+    "server": "node server/server.js"
+  },
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "^2.0.0",
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.0",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.1.1",
+    "@capacitor/local-notifications": "^9.0.0",
+    "@capacitor/share": "^9.0.2",
+    "leaflet": "^1.9.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
+    "vite": "^8.4.2"
+  }
+}

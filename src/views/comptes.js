@@ -1,0 +1,105 @@
+import { h, fill, sheet, chips, euros, euros0, dayLabel, uid, toast } from '../ui.js';
+import { store, dispatch, nameOf, serverNow } from '../api.js';
+import { CATS } from '../../shared/reducer.js';
+import { ledger, balances, settlements, gauges, defaultFor, parisNow, toCSV } from '../../shared/compute.js';
+import { shareFile } from '../native.js';
+
+let root;
+export function mount(el) { root = el; update(); }
+
+function gauge(label, g) {
+  const pct = g.budget ? Math.min(100, (g.spent / g.budget) * 100) : 0;
+  const over = g.spent > g.budget && g.budget > 0;
+  return h('div', { class: 'gauge' },
+    h('div', { class: 'gauge-head' }, h('span', {}, label), h('b', { class: over ? 'red' : '' }, `${euros0(g.spent)} / ${euros0(g.budget)}`)),
+    h('div', { class: 'bar' }, h('i', { style: { width: pct + '%' }, class: over ? 'over' : pct > 80 ? 'warn' : '' })));
+}
+
+export function update() {
+  if (!root) return;
+  const users = store.users;
+  const today = parisNow(serverNow()).date;
+  const g = gauges(store.state, users, today);
+  const bal = balances(store.state, users);
+  const st = settlements(bal);
+  const rows = ledger(store.state);
+  const total = rows.reduce((s, r) => s + r.amount, 0);
+
+  const byDate = {};
+  for (const r of rows) (byDate[r.date] ||= []).push(r);
+
+  fill(root, 
+    h('button', { class: 'btn big', onclick: () => addExpense() }, '➕ Dépense'),
+    h('div', { class: 'card' },
+      h('h3', {}, "Jauges du jour"),
+      gauge('🍕 Bouffe (30 €/pers.)', g.bouffe.today),
+      gauge('🍺 Bar + Génépi (60 €/pers.)', g.bar.today),
+      h('h3', {}, 'Depuis le début du séjour'),
+      gauge('🍕 Bouffe', g.bouffe.trip),
+      gauge('🍺 Bar + Génépi', g.bar.trip)),
+    h('div', { class: 'card' },
+      h('h3', {}, `Soldes · ${euros0(total)} dépensés`),
+      ...users.map((u) => {
+        const b = bal[u.id];
+        return h('div', { class: 'item' }, h('span', { class: 'emoji' }, u.emoji), h('div', { class: 'grow' }, h('b', {}, u.name), h('small', {}, `a payé ${euros(b.paid)} · sa part ${euros(b.share)}`)),
+          h('b', { class: b.net < -0.005 ? 'red' : 'green' }, (b.net > 0 ? '+' : '') + euros(b.net)));
+      }),
+      st.length ? h('div', { class: 'settle' }, ...st.map((s) => h('div', {}, `👉 ${nameOf(s.from)} doit ${euros(s.amount)} à ${nameOf(s.to)}`))) : h('small', {}, 'Tout le monde est quitte. Champagne (ou Génépi).'),
+      h('button', { class: 'btn small ghost', onclick: exportCSV }, '📤 Export tableau')),
+    h('h3', {}, 'Dépenses'),
+    ...Object.entries(byDate).map(([date, list]) => h('div', {},
+      h('div', { class: 'day' }, dayLabel(date)),
+      ...list.map((r) => {
+        const cat = CATS.find((c) => c.id === r.cat);
+        return h('div', { class: 'item', onclick: () => details(r) },
+          h('span', { class: 'emoji' }, cat?.emoji || '🧾'),
+          h('div', { class: 'grow' }, h('b', {}, r.label || cat?.label || r.cat), h('small', {}, `${nameOf(r.payer)} pour ${r.for.length === users.length ? 'tous' : r.for.map(nameOf).join(', ')}`)),
+          h('b', {}, euros(r.amount)));
+      })))
+  );
+}
+
+export function addExpense(preset = {}) {
+  const users = store.users;
+  const today = parisNow(serverNow()).date;
+  sheet('Nouvelle dépense', (close) => {
+    const amount = h('input', { type: 'number', inputmode: 'decimal', step: '0.01', placeholder: '0,00 €', class: 'amount', value: preset.amount || '' });
+    const date = h('input', { type: 'date', value: preset.date || today });
+    const cat = chips(CATS.map((c) => ({ id: c.id, label: `${c.emoji} ${c.label}` })), preset.cat || 'bouffe');
+    const payer = chips(users.map((u) => ({ id: u.id, label: u.name })), preset.payer || store.me);
+    let forChips = chips(users.map((u) => ({ id: u.id, label: u.name })), defaultFor(users, date.value), { multi: true });
+    const forWrap = h('div', {}, forChips);
+    date.addEventListener('change', () => { forChips = chips(users.map((u) => ({ id: u.id, label: u.name })), defaultFor(users, date.value), { multi: true }); forWrap.replaceChildren(forChips); });
+    const label = h('input', { placeholder: 'Libellé (facultatif)', value: preset.label || '' });
+    setTimeout(() => amount.focus(), 100);
+    return h('div', {},
+      amount, cat,
+      h('label', {}, 'Payé par'), payer,
+      h('label', {}, 'Pour'), forWrap,
+      label, date,
+      h('button', { class: 'btn big', onclick: () => {
+        const v = parseFloat(String(amount.value).replace(',', '.'));
+        if (!(v > 0)) return toast('Mets un montant, radin');
+        const who = forChips.value();
+        if (!who.length) return toast('Pour qui ?');
+        dispatch('expense.add', { id: uid(), date: date.value, amount: Math.round(v * 100) / 100, cat: cat.value(), payer: payer.value(), for: who, label: label.value.trim(), by: store.me, ts: serverNow() });
+        toast('Dépense ajoutée');
+        close();
+      } }, 'Ajouter'));
+  });
+}
+
+function details(r) {
+  const cat = CATS.find((c) => c.id === r.cat);
+  sheet(r.label || cat?.label || 'Dépense', (close) => h('div', {},
+    h('p', {}, `${euros(r.amount)} · ${cat?.emoji || ''} ${cat?.label || r.cat} · ${dayLabel(r.date)}`),
+    h('p', {}, `Payé par ${nameOf(r.payer)}, pour ${r.for.map(nameOf).join(', ')} (${euros(r.amount / r.for.length)} chacun)`),
+    r.kind === 'expense'
+      ? h('button', { class: 'btn danger', onclick: () => { dispatch('expense.del', { id: r.id }); toast('Supprimée'); close(); } }, '🗑️ Supprimer')
+      : h('small', {}, "C'est une tournée : modifie-la dans l'onglet Génépi.")));
+}
+
+async function exportCSV() {
+  const csv = '﻿' + toCSV(store.state, store.users);
+  await shareFile(`genepi-ops-comptes-${parisNow().date}.csv`, new Blob([csv], { type: 'text/csv' }), 'text/csv');
+}

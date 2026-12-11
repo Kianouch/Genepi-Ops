@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Génépi Ops</string>
+    <string name="title_activity_main">Génépi Ops</string>
+    <string name="package_name">net.kianouch.genepiops</string>
+    <string name="custom_url_scheme">net.kianouch.genepiops</string>
+</resources>

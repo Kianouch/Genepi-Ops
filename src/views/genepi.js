@@ -1,0 +1,181 @@
+import { h, fill, sheet, chips, euros, euros0, uid, toast, dayLabel, hhmm } from '../ui.js';
+import { store, dispatch, nameOf, serverNow, uploadPhoto, photoUrl } from '../api.js';
+import { genepiStats, presentOn, parisNow } from '../../shared/compute.js';
+import { shareFile, notify } from '../native.js';
+import { log } from '../log.js';
+
+let root;
+export function mount(el) { root = el; update(); }
+
+const BADGES = [
+  { id: 'mecene', emoji: '👑', label: 'Mécène', desc: 'a le plus raqué' },
+  { id: 'pique', emoji: '🦜', label: 'Pique-assiette', desc: 'boit plus qu\'il ne paie' },
+  { id: 'foie', emoji: '🫀', label: "Foie d'acier", desc: 'le plus de shots' }
+];
+
+export function update() {
+  if (!root) return;
+  const { stats, badges, late } = genepiStats(store.state, store.users);
+  const tournees = [...store.state.tournees].sort((a, b) => b.ts - a.ts);
+  fill(root, 
+    h('button', { class: 'btn huge', onclick: startSheet }, '🥃 Tournée !'),
+    h('div', { class: 'badges' }, ...BADGES.map((b) => h('div', { class: 'badge' },
+      h('div', { class: 'big-emoji' }, b.emoji), h('b', {}, b.label),
+      h('div', {}, badges[b.id].length ? badges[b.id].map(nameOf).join(', ') : '—'), h('small', {}, b.desc)))),
+    h('div', { class: 'card' },
+      h('h3', {}, 'Le compteur'),
+      h('table', { class: 'tbl' },
+        h('tr', {}, h('th', {}, ''), h('th', {}, 'Tournées'), h('th', {}, 'Raqué'), h('th', {}, 'Shots bus')),
+        ...store.users.map((u) => h('tr', {}, h('td', {}, `${u.emoji} ${u.name}`), h('td', {}, stats[u.id].tournees), h('td', {}, euros0(stats[u.id].euros)), h('td', {}, stats[u.id].shots)))),
+      late.length ? h('p', { class: 'red' }, `⏰ En retard sur les tournées : ${late.map(nameOf).join(', ')}`) : null),
+    h('h3', {}, 'Les tournées'),
+    tournees.length ? null : h('p', { class: 'muted' }, 'Aucune tournée. Inadmissible.'),
+    ...tournees.map((t) => h('div', { class: 'item', onclick: () => details(t) },
+      h('div', { class: 'thumbs' }, ...(t.for || []).map((u) => t.photos?.[u] ? h('img', { src: photoUrl(t.photos[u]), loading: 'lazy' }) : h('span', { class: 'nophoto' }, '🥃'))),
+      h('div', { class: 'grow' }, h('b', {}, `Tournée n°${t.num}`), h('small', {}, `${dayLabel(t.date)} ${hhmm(t.at || t.ts)} · ${t.payer ? 'payée par ' + nameOf(t.payer) : 'payeur ?'}${t.price ? ' · ' + euros(t.price) : ''}`))))
+  );
+}
+
+function startSheet() {
+  const users = store.users;
+  const today = parisNow(serverNow()).date;
+  const present = presentOn(users, today);
+  sheet('Lancer une tournée', (close) => {
+    const payer = chips(users.map((u) => ({ id: u.id, label: u.name })), store.me);
+    const who = chips(users.map((u) => ({ id: u.id, label: u.name })), present.length ? present : users.map((u) => u.id), { multi: true });
+    const cam = chips([{ id: 'user', label: '🤳 Selfie' }, { id: 'environment', label: '📷 Dos' }], 'user');
+    const price = h('input', { type: 'number', inputmode: 'decimal', step: '0.5', placeholder: 'Prix total (facultatif)' });
+    return h('div', {},
+      h('label', {}, 'Qui paie'), payer,
+      h('label', {}, 'Qui boit'), who,
+      h('label', {}, 'Caméra'), cam,
+      price,
+      h('button', { class: 'btn huge', onclick: () => {
+        const list = who.value();
+        if (!list.length) return toast('Personne ne boit ? Sérieux ?');
+        const now = serverNow();
+        dispatch('tournee.start', {
+          id: uid(), by: store.me, payer: payer.value(), for: list, cam: cam.value(),
+          shots: Object.fromEntries(list.map((u) => [u, 1])),
+          price: parseFloat(String(price.value).replace(',', '.')) || 0,
+          at: now + 7000, ts: now, date: parisNow(now).date
+        });
+        close();
+      } }, '🚀 Go, compte à rebours'));
+  });
+}
+
+// ---------- Compte à rebours + photo synchronisée ----------
+const handled = new Set(JSON.parse(localStorage.getItem('genepi.handledTournees') || '[]'));
+export function watchTournees() {
+  const now = serverNow();
+  for (const t of store.state.tournees) {
+    if (handled.has(t.id)) continue;
+    handled.add(t.id);
+    localStorage.setItem('genepi.handledTournees', JSON.stringify([...handled].slice(-200)));
+    if (t.at > now - 1500 && (t.for || []).includes(store.me)) runCountdown(t);
+  }
+}
+
+async function runCountdown(t) {
+  if (document.visibilityState !== 'visible') notify('🥃 Tournée !', `${nameOf(t.by)} lance une tournée, ouvre vite l'appli`);
+  const video = h('video', { autoplay: true, playsinline: true, muted: true });
+  const num = h('div', { class: 'count' }, '');
+  const overlay = h('div', { class: 'countdown' }, video, num, h('div', { class: 'caption' }, `Tournée n°${t.num} · payée par ${nameOf(t.payer)}`));
+  document.body.append(overlay);
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: t.cam || 'user', width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+    video.srcObject = stream;
+  } catch (e) {
+    log('warn', 'caméra', e.message);
+    overlay.append(h('div', { class: 'caption' }, 'Pas de caméra : trinque quand même'));
+  }
+  const tick = () => {
+    const left = t.at - serverNow();
+    if (left > 0) {
+      num.textContent = Math.ceil(left / 1000);
+      setTimeout(tick, Math.min(100, left));
+      return;
+    }
+    num.textContent = '🥃';
+    overlay.classList.add('flash');
+    if (navigator.vibrate) navigator.vibrate(300);
+    capture();
+  };
+  const capture = async () => {
+    let blob = null;
+    if (stream && video.videoWidth) {
+      const c = document.createElement('canvas');
+      const s = Math.min(video.videoWidth, video.videoHeight);
+      c.width = c.height = Math.min(s, 1080);
+      const ctx = c.getContext('2d');
+      if ((t.cam || 'user') === 'user') { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(video, (video.videoWidth - s) / 2, (video.videoHeight - s) / 2, s, s, 0, 0, c.width, c.height);
+      blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+    }
+    stream?.getTracks().forEach((tr) => tr.stop());
+    setTimeout(() => overlay.remove(), 1200);
+    if (blob) {
+      try { await uploadPhoto(t.id, blob); } catch (e) { toast('Photo pas envoyée (réseau ?)'); log('error', 'upload photo', e); }
+    }
+  };
+  tick();
+}
+
+// ---------- Triptyque ----------
+function loadImg(src) {
+  return new Promise((res) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+}
+async function triptych(t) {
+  const who = t.for || [];
+  const S = 600, band = 110;
+  const c = document.createElement('canvas');
+  c.width = S * who.length; c.height = S + band;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#10241a'; ctx.fillRect(0, 0, c.width, c.height);
+  const imgs = await Promise.all(who.map((u) => (t.photos?.[u] ? loadImg(photoUrl(t.photos[u])) : null)));
+  imgs.forEach((img, i) => {
+    if (img) ctx.drawImage(img, i * S, 0, S, S);
+    else { ctx.fillStyle = '#244'; ctx.fillRect(i * S, 0, S, S); ctx.font = '160px serif'; ctx.textAlign = 'center'; ctx.fillText('🥃', i * S + S / 2, S / 2 + 50); }
+    ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(i * S, S - 56, S, 56);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(nameOf(who[i]), i * S + S / 2, S - 16);
+  });
+  ctx.fillStyle = '#c8e6c9'; ctx.font = 'bold 44px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(`🥃 Tournée n°${t.num}`, 24, S + 64);
+  ctx.textAlign = 'right'; ctx.font = '32px sans-serif'; ctx.fillStyle = '#fff';
+  const when = new Date(t.at || t.ts).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Paris' });
+  ctx.fillText(`${when} · payée par ${nameOf(t.payer)}`, c.width - 24, S + 64);
+  return c;
+}
+
+function details(t) {
+  sheet(`Tournée n°${t.num}`, (close) => {
+    const holder = h('div', { class: 'trip' }, 'Je colle les photos…');
+    let canvas = null;
+    triptych(t).then((c) => { canvas = c; holder.replaceChildren(c); });
+    const payer = chips(store.users.map((u) => ({ id: u.id, label: u.name })), t.payer, { onChange: (v) => dispatch('tournee.update', { id: t.id, payer: v }) });
+    const price = h('input', { type: 'number', inputmode: 'decimal', step: '0.5', value: t.price || '', placeholder: 'Prix total' });
+    price.addEventListener('change', () => dispatch('tournee.update', { id: t.id, price: parseFloat(String(price.value).replace(',', '.')) || 0 }));
+    const shots = { ...(t.shots || {}) };
+    const shotRow = (u) => {
+      const n = h('b', {}, shots[u] || 0);
+      const set = (d) => { shots[u] = Math.max(0, (shots[u] || 0) + d); n.textContent = shots[u]; dispatch('tournee.update', { id: t.id, shots: { ...shots } }); };
+      return h('div', { class: 'item' }, h('span', { class: 'grow' }, nameOf(u)), h('button', { class: 'btn small', onclick: () => set(-1) }, '−'), n, h('button', { class: 'btn small', onclick: () => set(1) }, '+'));
+    };
+    return h('div', {},
+      holder,
+      h('button', { class: 'btn', onclick: async () => {
+        if (!canvas) return;
+        try {
+          const blob = await new Promise((r, j) => { try { canvas.toBlob(r, 'image/jpeg', 0.9); } catch (e) { j(e); } });
+          await shareFile(`tournee-${t.num}.jpg`, blob, 'image/jpeg');
+        } catch (e) { log('error', 'partage triptyque', e); toast('Partage impossible'); }
+      } }, '📤 Partager le triptyque'),
+      h('label', {}, 'Payée par'), payer,
+      price,
+      h('label', {}, 'Shots'),
+      ...store.users.map((u) => shotRow(u.id)),
+      h('button', { class: 'btn danger', onclick: () => { dispatch('tournee.del', { id: t.id }); close(); } }, '🗑️ Supprimer la tournée'));
+  });
+}

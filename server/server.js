@@ -1,0 +1,382 @@
+// Serveur Génépi Ops : API + WebSocket + fichiers statiques. Natif, sans Docker.
+// Config : server/config.json (jamais dans le dépôt). Voir deploy/config.example.json.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import * as webpush from 'web-push';
+import { emptyState, apply, NOTIFY_TYPES } from '../shared/reducer.js';
+import { parisNow, distM } from '../shared/compute.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
+const CONFIG_PATH = process.env.GENEPI_CONFIG || path.join(HERE, 'config.json');
+const cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+const PORT = Number(process.env.PORT || cfg.port || 8787);
+const DATA = path.resolve(HERE, cfg.dataDir || '../data');
+const PHOTOS = path.join(DATA, 'photos');
+const DIST = path.join(ROOT, 'dist');
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+fs.mkdirSync(PHOTOS, { recursive: true });
+
+const users = cfg.users; // [{id,name,emoji,from,until}]
+const settings = {
+  appart: cfg.appart || { lat: 45.2065, lon: 6.6528, radius: 200 },
+  skiHours: cfg.skiHours || [8.5, 17.5],
+  domain: cfg.domain || { minLat: 45.15, maxLat: 45.23, minLon: 6.6, maxLon: 6.7 },
+  mapCenter: cfg.mapCenter || [45.19, 6.65],
+  phones: cfg.phones || [{ label: 'Urgences', number: '112' }],
+  places: cfg.places || ['Appart', 'Bas des pistes', 'Sommet Punta Bagna', 'Resto', 'Télésiège'],
+  githubRepo: cfg.githubRepo || 'Kianouch/Genepi-Ops'
+};
+
+// ---------- État ----------
+const STATE_FILE = path.join(DATA, 'state.json');
+let state = emptyState();
+let positions = {}; // user -> [{lat,lon,acc,ts}]
+let pushSubs = {}; // user -> [subscription]
+let recent = []; // [{seq, op}] pour le rattrapage en arrière-plan
+let meta = { bulletinSent: null, alerted: {} };
+try {
+  const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+  state = Object.assign(emptyState(), saved.state);
+  positions = saved.positions || {};
+  pushSubs = saved.pushSubs || {};
+  meta = Object.assign(meta, saved.meta);
+  recent = saved.recent || [];
+} catch {
+  for (const op of cfg.seed || []) apply(state, op);
+}
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const tmp = STATE_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ state, positions, pushSubs, meta, recent }));
+    fs.renameSync(tmp, STATE_FILE);
+  }, 500);
+}
+save();
+
+// ---------- Auth ----------
+// Code perso par pote (users[].code) ; à défaut, le code d'invitation commun.
+// Le jeton dépend du code : changer un code déconnecte l'appareil qui l'utilisait.
+const codeOf = (user) => users.find((u) => u.id === user)?.code || cfg.inviteCode;
+const sign = (user) => user + '.' + crypto.createHmac('sha256', cfg.secret).update(user + ':' + codeOf(user)).digest('base64url').slice(0, 32);
+const sameText = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+function auth(req, url) {
+  const raw = (req.headers.authorization || '').replace(/^Bearer /, '') || url.searchParams.get('t') || '';
+  const user = raw.split('.')[0];
+  if (!users.find((u) => u.id === user)) return null;
+  const a = Buffer.from(sign(user)), b = Buffer.from(raw);
+  return a.length === b.length && crypto.timingSafeEqual(a, b) ? user : null;
+}
+
+// ---------- Web push (iPhone en web app) ----------
+if (cfg.vapid) webpush.setVapidDetails('mailto:' + (cfg.vapid.contact || 'genepi@example.com'), cfg.vapid.publicKey, cfg.vapid.privateKey);
+async function pushTo(exceptUser, payload) {
+  if (!cfg.vapid) return;
+  for (const [user, subs] of Object.entries(pushSubs)) {
+    if (user === exceptUser) continue;
+    for (const sub of [...subs]) {
+      try { await webpush.sendNotification(sub, JSON.stringify(payload)); }
+      catch (e) {
+        if (e.statusCode === 404 || e.statusCode === 410) { pushSubs[user] = subs.filter((s) => s.endpoint !== sub.endpoint); save(); }
+        else log('push', e.statusCode || e.message);
+      }
+    }
+  }
+}
+
+const nameOf = (id) => users.find((u) => u.id === id)?.name || id;
+function notifText(op) {
+  const d = op.data;
+  switch (op.type) {
+    case 'rdv.add': return { title: `📍 RDV ${d.place}`, body: `${nameOf(d.by)} : rendez-vous à ${d.time}` };
+    case 'sos.add': return { title: `🆘 SOS ${nameOf(d.user)}`, body: 'Ouvre l\'appli pour voir sa position', urgent: true };
+    case 'alert.add': return { title: `⚠️ ${nameOf(d.user)} ne bouge plus`, body: 'Immobile depuis 20 min sur le domaine. Chute ou pause bar ?', urgent: true };
+    case 'tournee.start': return { title: '🥃 Tournée !', body: `${nameOf(d.by)} lance une tournée, sortez les verres` };
+  }
+  return null;
+}
+
+// ---------- Ops ----------
+function commit(op, fromUser) {
+  if (!apply(state, op)) return false;
+  state.seq++;
+  const entry = { seq: state.seq, op };
+  recent.push(entry);
+  if (recent.length > 300) recent = recent.slice(-300);
+  save();
+  broadcast({ type: 'op', ...entry });
+  if (NOTIFY_TYPES.has(op.type)) {
+    const n = notifText(op);
+    if (n) pushTo(op.type === 'alert.add' ? null : fromUser, { ...n, seq: state.seq });
+  }
+  return true;
+}
+
+// ---------- WebSocket ----------
+const clients = new Set();
+function broadcast(msg) {
+  const s = JSON.stringify(msg);
+  for (const c of clients) if (c.readyState === 1) c.send(s);
+}
+
+// ---------- HTTP ----------
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.txt': 'text/plain' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+function send(res, code, body, headers = {}) {
+  const isBuf = Buffer.isBuffer(body);
+  res.writeHead(code, { ...CORS, 'Content-Type': isBuf ? 'application/octet-stream' : 'application/json', ...headers });
+  res.end(isBuf || typeof body === 'string' ? body : JSON.stringify(body));
+}
+function readBody(req, limit = 1e6) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let n = 0;
+    req.on('data', (c) => { n += c.length; if (n > limit) { reject(new Error('trop gros')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+const json = async (req) => JSON.parse((await readBody(req)).toString('utf8') || '{}');
+
+function publicState() {
+  const { seen, ...rest } = state;
+  return rest;
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  try {
+    if (req.method === 'OPTIONS') return send(res, 204, '');
+    if (p === '/api/version') return send(res, 200, { version: VERSION });
+    if (p === '/api/config') return send(res, 200, { users: users.map(({ id, name, emoji }) => ({ id, name, emoji })), version: VERSION });
+    if (p === '/api/login' && req.method === 'POST') {
+      const { code, user } = await json(req);
+      if (!users.find((u) => u.id === user) || !sameText(code, codeOf(user))) {
+        log('login refusé', user);
+        await new Promise((r) => setTimeout(r, 1000)); // freine les essais en rafale
+        return send(res, 403, { error: 'Code faux. Pas de Génépi pour toi.' });
+      }
+      log('login', user);
+      return send(res, 200, { token: sign(user), user });
+    }
+
+    if (p.startsWith('/api/')) {
+      const me = auth(req, url);
+      if (!me) return send(res, 401, { error: 'non connecté' });
+
+      if (p === '/api/state') {
+        return send(res, 200, { state: publicState(), positions: lastPositions(), users: users.map(({ code, ...u }) => u), settings, me, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now() });
+      }
+      if (p === '/api/ops' && req.method === 'POST') {
+        const { ops = [] } = await json(req);
+        for (const op of ops) {
+          if (op.type === 'alert.add') continue; // réservé au serveur
+          commit(op, me);
+        }
+        return send(res, 200, { ok: true, seq: state.seq });
+      }
+      if (p === '/api/pos' && req.method === 'POST') {
+        const b = await json(req);
+        if (typeof b.lat === 'number' && typeof b.lon === 'number') {
+          const pt = { lat: b.lat, lon: b.lon, acc: b.acc || null, alt: b.alt || null, ts: Math.min(b.ts || Date.now(), Date.now()) };
+          (positions[me] ||= []).push(pt);
+          prunePositions(me);
+          save();
+          broadcast({ type: 'pos', user: me, p: pt });
+        }
+        const since = Number(b.since || 0);
+        const events = recent.filter((e) => e.seq > since && NOTIFY_TYPES.has(e.op.type) && e.op.data.by !== me && e.op.data.user !== me);
+        return send(res, 200, { ok: true, seq: state.seq, events });
+      }
+      if (p === '/api/photo' && req.method === 'POST') {
+        const id = url.searchParams.get('tournee');
+        if (!state.tournees.find((t) => t.id === id)) return send(res, 404, { error: 'tournée inconnue' });
+        const buf = await readBody(req, 8e6);
+        const file = `${id.replace(/[^a-zA-Z0-9_-]/g, '')}_${me}.jpg`;
+        fs.writeFileSync(path.join(PHOTOS, file), buf);
+        commit({ opId: 'photo-' + file + '-' + Date.now(), type: 'tournee.photo', data: { id, user: me, file } }, me);
+        return send(res, 200, { ok: true, file });
+      }
+      if (p.startsWith('/api/photos/')) {
+        const file = path.basename(p);
+        const fp = path.join(PHOTOS, file);
+        if (!fs.existsSync(fp)) return send(res, 404, { error: 'absente' });
+        return send(res, 200, fs.readFileSync(fp), { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000' });
+      }
+      if (p === '/api/push/subscribe' && req.method === 'POST') {
+        const { subscription } = await json(req);
+        if (subscription?.endpoint) {
+          pushSubs[me] = (pushSubs[me] || []).filter((s) => s.endpoint !== subscription.endpoint);
+          pushSubs[me].push(subscription);
+          save();
+        }
+        return send(res, 200, { ok: true });
+      }
+      if (p === '/api/logs' && req.method === 'POST') {
+        const b = await json(req);
+        const r = await sendLogs(me, b);
+        return send(res, r.ok ? 200 : 500, r);
+      }
+      if (p === '/api/bulletin') return send(res, 200, bulletin || {});
+      return send(res, 404, { error: 'inconnu' });
+    }
+
+    // Fichiers statiques (web app).
+    let fp = path.join(DIST, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
+    if (!fp.startsWith(DIST) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) fp = path.join(DIST, 'index.html');
+    if (!fs.existsSync(fp)) return send(res, 503, 'Web app pas encore construite (npm run build).', { 'Content-Type': 'text/plain' });
+    const ext = path.extname(fp);
+    const cache = ext === '.html' || p === '/sw.js' ? 'no-cache' : p.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600';
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache });
+    fs.createReadStream(fp).pipe(res);
+  } catch (e) {
+    log('erreur', p, e.stack || e.message);
+    if (!res.headersSent) send(res, 500, { error: e.message });
+  }
+});
+
+const wss = new WebSocketServer({ noServer: true });
+server.on('upgrade', (req, socket, head) => {
+  const url = new URL(req.url, 'http://x');
+  const me = url.pathname === '/ws' ? auth(req, url) : null;
+  if (!me) { socket.destroy(); return; }
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    ws.user = me;
+    ws.isAlive = true;
+    clients.add(ws);
+    ws.on('pong', () => (ws.isAlive = true));
+    ws.on('message', (raw) => {
+      let m; try { m = JSON.parse(raw); } catch { return; }
+      if (m.type === 'time') ws.send(JSON.stringify({ type: 'time', t0: m.t0, ts: Date.now() }));
+    });
+    ws.on('close', () => clients.delete(ws));
+  });
+});
+setInterval(() => {
+  for (const ws of clients) {
+    if (!ws.isAlive) { ws.terminate(); clients.delete(ws); continue; }
+    ws.isAlive = false; ws.ping();
+  }
+}, 30000);
+
+// ---------- Positions ----------
+const KEEP_MS = 48 * 3600e3;
+function prunePositions(user) {
+  const cut = Date.now() - KEEP_MS;
+  positions[user] = (positions[user] || []).filter((x) => x.ts > cut).slice(-2000);
+}
+function lastPositions() {
+  const out = {};
+  for (const [u, list] of Object.entries(positions)) if (list.length) out[u] = list[list.length - 1];
+  return out;
+}
+
+// Alerte immobile : 20 min au même endroit, sur le domaine, pendant les heures de ski, hors appart.
+function checkImmobile() {
+  const now = Date.now();
+  const { h } = parisNow(now);
+  if (h < settings.skiHours[0] || h > settings.skiHours[1]) return;
+  for (const u of users) {
+    const list = (positions[u.id] || []).filter((x) => x.ts > now - 25 * 60e3).sort((a, b) => a.ts - b.ts);
+    if (list.length < 3) { delete meta.alerted[u.id]; continue; }
+    const last = list[list.length - 1];
+    if (now - last.ts > 6 * 60e3) continue; // plus de nouvelles : téléphone éteint ou sans réseau
+    const window = list.filter((x) => x.ts >= last.ts - 20 * 60e3);
+    const span = last.ts - window[0].ts;
+    const still = window.every((x) => distM(x, last) < 40);
+    const d = settings.domain;
+    const onDomain = last.lat > d.minLat && last.lat < d.maxLat && last.lon > d.minLon && last.lon < d.maxLon;
+    const atHome = distM(last, settings.appart) < settings.appart.radius;
+    if (still && span >= 19 * 60e3 && onDomain && !atHome) {
+      if (!meta.alerted[u.id]) {
+        meta.alerted[u.id] = now;
+        commit({ opId: `alert-${u.id}-${now}`, type: 'alert.add', data: { id: `alert-${u.id}-${now}`, user: u.id, ts: now, lat: last.lat, lon: last.lon, kind: 'immobile' } }, null);
+      }
+    } else if (!still) delete meta.alerted[u.id];
+  }
+}
+setInterval(checkImmobile, Number(process.env.IMMOBILE_CHECK_MS || 60e3));
+
+// ---------- Bulletin du matin ----------
+let bulletin = null;
+const WMO = { 0: 'Grand beau', 1: 'Plutôt beau', 2: 'Nuageux', 3: 'Couvert', 45: 'Brouillard', 48: 'Brouillard givrant', 51: 'Bruine', 53: 'Bruine', 55: 'Bruine forte', 61: 'Pluie faible', 63: 'Pluie', 65: 'Grosse pluie', 71: 'Neige faible', 73: 'Neige', 75: 'Grosse neige', 77: 'Grains de neige', 80: 'Averses', 81: 'Averses', 82: 'Grosses averses', 85: 'Averses de neige', 86: 'Grosses averses de neige', 95: 'Orage', 96: 'Orage + grêle', 99: 'Orage + grêle' };
+async function fetchMeteo(elevation) {
+  const [lat, lon] = cfg.meteoPoint || [45.19, 6.65];
+  const u = `${cfg.meteoUrl || 'https://api.open-meteo.com/v1/forecast'}?latitude=${lat}&longitude=${lon}&elevation=${elevation}` +
+    '&current=temperature_2m,weather_code,wind_speed_10m,snow_depth' +
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max' +
+    '&hourly=freezing_level_height,snow_depth&past_days=1&forecast_days=3&timezone=Europe%2FParis';
+  const r = await fetch(u);
+  if (!r.ok) throw new Error('open-meteo ' + r.status);
+  return r.json();
+}
+async function refreshBulletin() {
+  try {
+    const [bas, haut] = await Promise.all([fetchMeteo(1550), fetchMeteo(2700)]);
+    const days = haut.daily.time.map((date, i) => ({
+      date,
+      code: haut.daily.weather_code[i],
+      sky: WMO[haut.daily.weather_code[i]] || '?',
+      tminHaut: haut.daily.temperature_2m_min[i], tmaxHaut: haut.daily.temperature_2m_max[i],
+      tminBas: bas.daily.temperature_2m_min[i], tmaxBas: bas.daily.temperature_2m_max[i],
+      snowfallHaut: haut.daily.snowfall_sum[i], snowfallBas: bas.daily.snowfall_sum[i],
+      wind: haut.daily.wind_speed_10m_max[i], gusts: haut.daily.wind_gusts_10m_max[i]
+    }));
+    const iso0 = haut.hourly.freezing_level_height;
+    const today = parisNow().date;
+    const idxNoon = haut.hourly.time.indexOf(today + 'T12:00');
+    bulletin = {
+      updated: Date.now(),
+      now: {
+        haut: { t: haut.current.temperature_2m, sky: WMO[haut.current.weather_code] || '?', wind: haut.current.wind_speed_10m, snowDepth: haut.current.snow_depth },
+        bas: { t: bas.current.temperature_2m, sky: WMO[bas.current.weather_code] || '?', snowDepth: bas.current.snow_depth }
+      },
+      iso0Midi: idxNoon >= 0 ? iso0[idxNoon] : null,
+      days,
+      links: {
+        avalanche: cfg.avalancheUrl || 'https://meteofrance.com/meteo-montagne/alpes-du-nord/risques-avalanche',
+        webcam: cfg.webcamUrl || 'https://www.skaping.com/valfrejus/puntabagna',
+        pistes: cfg.pistesUrl || 'https://www.valfrejus.com/info-neige-et-pistes/'
+      }
+    };
+    broadcast({ type: 'bulletin', bulletin });
+  } catch (e) { log('bulletin', e.message); }
+}
+refreshBulletin();
+setInterval(refreshBulletin, 30 * 60e3);
+
+// Push de 8 h (iPhone). Les Android programment leur notif locale eux-mêmes.
+setInterval(() => {
+  const { date, hour, minute } = parisNow();
+  if (hour === 8 && minute < 5 && meta.bulletinSent !== date && bulletin) {
+    meta.bulletinSent = date; save();
+    const d = bulletin.days.find((x) => x.date === date);
+    const risk = state.risk[date]?.value;
+    pushTo(null, { title: '☀️ Bulletin du matin', body: d ? `${d.sky}, ${Math.round(d.tminHaut)}/${Math.round(d.tmaxHaut)}° en haut, ${d.snowfallHaut || 0} cm de fraîche` + (risk ? `, risque ${risk}/5` : '') : 'Ouvre l\'appli' });
+  }
+}, 60e3);
+
+// ---------- Logs vers GitHub ----------
+async function sendLogs(user, { text = '', version = '?', device = '?', note = '' }) {
+  if (!cfg.githubToken) return { ok: false, error: 'githubToken absent de la config serveur' };
+  const title = `[logs] ${nameOf(user)} · v${version} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
+  const body = `**Utilisateur** : ${nameOf(user)}\n**Version** : ${version}\n**Appareil** : ${device}\n${note ? `**Note** : ${note}\n` : ''}\n\`\`\`text\n${String(text).slice(-60000)}\n\`\`\`\n`;
+  const r = await fetch(`https://api.github.com/repos/${settings.githubRepo}/issues`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${cfg.githubToken}`, Accept: 'application/vnd.github+json', 'User-Agent': 'genepi-ops', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, body, labels: ['logs'] })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { log('logs github', r.status, j.message); return { ok: false, error: j.message || r.status }; }
+  return { ok: true, url: j.html_url, number: j.number };
+}
+
+function log(...a) { console.log(new Date().toISOString(), ...a); }
+
+server.listen(PORT, cfg.host || '127.0.0.1', () => log(`Génépi Ops ${VERSION} sur ${cfg.host || '127.0.0.1'}:${PORT}`));

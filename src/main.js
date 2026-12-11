@@ -1,0 +1,109 @@
+import './log.js';
+import './style.css';
+import { h, sheet, toast, ago } from './ui.js';
+import { session, store, subscribe, connect, refresh, flush, login, req, onEvent, dispatch, nameOf, isNative, serverNow } from './api.js';
+import { setupNotifications, notifyOp, checkUpdate, scheduleMorning, onResume, APP_VERSION } from './native.js';
+import { log } from './log.js';
+import * as radar from './views/radar.js';
+import * as comptes from './views/comptes.js';
+import * as genepi from './views/genepi.js';
+import * as bulletin from './views/bulletin.js';
+import * as plus from './views/plus.js';
+
+log('info', `démarrage v${APP_VERSION} ${isNative ? 'android' : 'web'}`);
+const app = document.getElementById('app');
+
+if (!isNative && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch((e) => log('warn', 'sw', e));
+
+async function showLogin() {
+  const box = h('div', { class: 'login' }, h('h1', {}, '🥃 Génépi Ops'), h('p', {}, 'Chargement…'));
+  app.replaceChildren(box);
+  let users = [];
+  try { users = (await req('/api/config')).users; }
+  catch (e) { box.replaceChildren(h('h1', {}, '🥃 Génépi Ops'), h('p', {}, 'Serveur injoignable : ' + e.message), h('button', { class: 'btn', onclick: () => location.reload() }, 'Réessayer')); return; }
+  let who = null;
+  const code = h('input', { placeholder: 'Ton code perso', type: 'password', autocapitalize: 'off', autocomplete: 'off' });
+  const btns = h('div', { class: 'who' }, ...users.map((u) => h('button', { class: 'btn big', onclick: (e) => { who = u.id; btns.querySelectorAll('button').forEach((b) => b.classList.remove('on')); e.currentTarget.classList.add('on'); } }, `${u.emoji} ${u.name}`)));
+  box.replaceChildren(
+    h('h1', {}, '🥃 Génépi Ops'),
+    h('p', {}, 'Qui es-tu ?'), btns, code,
+    h('button', { class: 'btn huge', onclick: async () => {
+      if (!who) return toast('Choisis qui tu es');
+      try { await login(who, code.value.trim()); } catch (e) { toast(e.message); }
+    } }, "C'est parti"),
+    h('small', { class: 'muted' }, `v${APP_VERSION}`));
+}
+
+const TABS = [
+  { id: 'radar', label: 'Radar', emoji: '🗺️', view: radar },
+  { id: 'comptes', label: 'Comptes', emoji: '💶', view: comptes },
+  { id: 'genepi', label: 'Génépi', emoji: '🥃', view: genepi },
+  { id: 'bulletin', label: 'Bulletin', emoji: '☀️', view: bulletin },
+  { id: 'plus', label: 'Plus', emoji: '⋯', view: plus }
+];
+let current = localStorage.getItem('genepi.tab') || 'radar';
+const panes = {};
+
+function start() {
+  const banner = h('div', { class: 'banners' });
+  const status = h('span', { class: 'status' });
+  const header = h('header', {},
+    h('div', { class: 'title' }, '🥃 Génépi Ops', status),
+    h('button', { class: 'sos', onclick: () => plus.openSOS() }, 'SOS'));
+  const main = h('main', {});
+  const nav = h('nav', {}, ...TABS.map((t) => h('button', { 'data-tab': t.id, onclick: () => select(t.id) }, h('span', {}, t.emoji), h('small', {}, t.label))));
+  app.replaceChildren(header, banner, main, nav);
+
+  for (const t of TABS) {
+    panes[t.id] = h('section', { class: 'pane', hidden: true });
+    main.append(panes[t.id]);
+  }
+  radar.mount(panes.radar);
+  comptes.mount(panes.comptes);
+  genepi.mount(panes.genepi);
+  bulletin.mount(panes.bulletin);
+  plus.mount(panes.plus, { onShowOnMap: (lat, lon) => { select('radar'); radar.focus(lat, lon); } });
+  select(current);
+
+  let lastBulletin = null;
+  subscribe(() => {
+    for (const t of TABS) t.view.update();
+    genepi.watchTournees();
+    status.textContent = store.online ? '' : ' · hors ligne';
+    renderBanners(banner);
+    if (store.bulletin && store.bulletin.updated !== lastBulletin) { lastBulletin = store.bulletin.updated; scheduleMorning(store.bulletin); }
+  });
+  genepi.watchTournees(); // marque les vieilles tournées comme vues
+  onEvent(notifyOp);
+
+  setupNotifications();
+  connect();
+  refresh().catch((e) => log('warn', 'premier chargement', e.message));
+  flush();
+  checkUpdate();
+  onResume(() => { refresh().catch(() => {}); flush(); });
+  setInterval(() => radar.update(), 60e3); // rafraîchit les "il y a X min"
+}
+
+function select(id) {
+  current = id;
+  localStorage.setItem('genepi.tab', id);
+  for (const t of TABS) panes[t.id].hidden = t.id !== id;
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
+  if (id === 'radar') radar.show();
+  window.scrollTo(0, 0);
+}
+
+function renderBanners(el) {
+  const now = serverNow();
+  const active = [
+    ...store.state.sos.filter((s) => !s.ack && now - s.ts < 6 * 3600e3).map((s) => ({ ...s, kind: 'sos', text: `🆘 SOS de ${nameOf(s.user)} (${ago(s.ts, now)})`, op: 'sos.ack' })),
+    ...store.state.alerts.filter((a) => !a.ack && now - a.ts < 3 * 3600e3).map((a) => ({ ...a, kind: 'alert', text: `⚠️ ${nameOf(a.user)} ne bouge plus depuis 20 min (${ago(a.ts, now)})`, op: 'alert.ack' }))
+  ];
+  el.replaceChildren(...active.map((a) => h('div', { class: 'banner ' + a.kind },
+    h('span', { class: 'grow', onclick: () => { if (a.lat) { select('radar'); radar.focus(a.lat, a.lon); } } }, a.text),
+    h('button', { class: 'btn small', onclick: () => dispatch(a.op, { id: a.id, by: store.me }) }, 'OK, je gère'))));
+}
+
+if (!session) showLogin();
+else start();
