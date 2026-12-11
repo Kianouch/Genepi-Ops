@@ -9,6 +9,7 @@ import { WebSocketServer } from 'ws';
 import * as webpush from 'web-push';
 import { emptyState, apply, NOTIFY_TYPES } from '../shared/reducer.js';
 import { parisNow, distM, toCSV, skiStats } from '../shared/compute.js';
+import { unlockedMap, ACHIEVEMENTS } from '../shared/achievements.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -112,11 +113,29 @@ function commit(op, fromUser) {
   save();
   broadcast({ type: 'op', ...entry });
   if (/^(expense|tournee)\./.test(op.type)) writeComptes();
+  if (/^tournee\./.test(op.type)) checkAchievements();
   if (NOTIFY_TYPES.has(op.type)) {
     const n = notifText(op);
     if (n) pushTo(op.type === 'alert.add' ? null : fromUser, { ...n, seq: state.seq });
   }
   return true;
+}
+
+// ---------- Achievements : push web (iPhone) à chaque déblocage ----------
+const achNow = () => Object.fromEntries(Object.entries(unlockedMap(state, users)).map(([u, set]) => [u, [...set]]));
+if (!meta.ach) { meta.ach = achNow(); save(); }
+function checkAchievements() {
+  const now = achNow();
+  for (const [u, ids] of Object.entries(now)) {
+    const before = new Set(meta.ach[u] || []);
+    for (const id of ids) {
+      if (before.has(id)) continue;
+      const a = ACHIEVEMENTS.find((x) => x.id === id);
+      log('achievement', u, id);
+      pushTo(null, { title: `${a.emoji} ${a.name} !`, body: `${nameOf(u)} débloque « ${a.name} » : ${a.desc.toLowerCase()}` });
+    }
+  }
+  meta.ach = now; save();
 }
 
 // ---------- Tableur des comptes (sur le serveur, ouvrable dans Excel / LibreOffice) ----------

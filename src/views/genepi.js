@@ -3,6 +3,7 @@ import { store, dispatch, nameOf, serverNow, uploadPhoto, photoUrl } from '../ap
 import { genepiStats, presentOn, parisNow } from '../../shared/compute.js';
 import { shareFile, notify, currentPosition } from '../native.js';
 import { distM } from '../../shared/compute.js';
+import { achievementsOf } from '../../shared/achievements.js';
 import { log } from '../log.js';
 
 export const KINDS = [
@@ -53,6 +54,7 @@ export function update() {
         h('tr', {}, h('th', {}, ''), h('th', {}, 'Tournées'), h('th', {}, 'Raqué'), h('th', {}, 'Shots bus')),
         ...store.users.map((u) => h('tr', {}, h('td', {}, `${u.emoji} ${u.name}`), h('td', {}, stats[u.id].tournees), h('td', {}, euros0(stats[u.id].euros)), h('td', {}, stats[u.id].shots)))),
       late.length ? h('p', { class: 'red' }, `⏰ En retard sur les tournées : ${late.map(nameOf).join(', ')}`) : null),
+    achievementsCard(),
     h('h3', {}, 'Les tournées'),
     tournees.length ? null : h('p', { class: 'muted' }, 'Aucune tournée. Inadmissible.'),
     ...tournees.map((t) => h('div', { class: 'item', onclick: () => details(t) },
@@ -221,4 +223,26 @@ function details(t) {
       ...store.users.map((u) => shotRow(u.id)),
       h('button', { class: 'btn danger', onclick: () => { dispatch('tournee.del', { id: t.id }); close(); } }, '🗑️ Supprimer la tournée'));
   });
+}
+
+// ---------- Achievements (tous visibles, avec la progression de chacun) ----------
+let achOpen = false;
+function achievementsCard() {
+  const per = Object.fromEntries(store.users.map((u) => [u.id, achievementsOf(store.state, store.users, u.id)]));
+  const mine = per[store.me] || [];
+  const doneCount = mine.filter((a) => a.done).length;
+  const list = achOpen ? mine : [...mine].sort((a, b) => (b.done - a.done) || (b.progress / b.goal - a.progress / a.goal)).slice(0, 5);
+  return h('div', { class: 'card ach-list' },
+    h('h3', {}, `🏅 Achievements · ${doneCount}/${mine.length} pour toi`),
+    ...list.map((a) => {
+      const who = store.users.filter((u) => per[u.id].find((x) => x.id === a.id)?.done);
+      return h('div', { class: 'item ' + (a.done ? 'done' : 'locked') },
+        h('span', { class: 'emoji' }, a.emoji),
+        h('div', { class: 'grow' },
+          h('b', {}, a.name), h('small', {}, a.desc),
+          a.goal > 1 && !a.done ? h('div', { class: 'bar' }, h('i', { style: { width: (a.progress / a.goal) * 100 + '%' } })) : null,
+          a.goal > 1 && !a.done ? h('small', {}, `${a.progress} / ${a.goal}`) : null),
+        h('span', { class: 'ach-who', title: who.map((u) => u.name).join(', ') }, who.map((u) => u.emoji).join('') || '—'));
+    }),
+    h('button', { class: 'btn small ghost', onclick: () => { achOpen = !achOpen; update(); } }, achOpen ? 'Réduire' : `Voir les ${mine.length}`));
 }

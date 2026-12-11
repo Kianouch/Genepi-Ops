@@ -87,3 +87,18 @@ pre.notes { white-space: pre-wrap; background: #0b1a12; padding: 10px; border-ra
 .who .btn.on { outline: 4px solid var(--gold); }
 .phones { margin-top: 8px; }
 .leaflet-control-attribution { font-size: 9px; }
+.ach-pop { position: fixed; inset: 0; z-index: 2500; background: #000a; display: grid; place-items: center; overflow: hidden; animation: fadein .25s; }
+.ach-pop.out { opacity: 0; transition: opacity .35s; }
+.ach-card { background: linear-gradient(160deg, #234d38, #10241a); border: 3px solid var(--gold); border-radius: 24px; padding: 24px 28px; text-align: center; max-width: 80vw; animation: boing .7s cubic-bezier(.2,1.6,.4,1); box-shadow: 0 0 40px #f5b70066; }
+.ach-card b { display: block; font-size: 26px; margin: 6px 0; color: var(--gold); }
+.ach-emoji { font-size: 84px; animation: wobble 1.2s ease-in-out infinite; }
+.confetti { position: absolute; top: -40px; animation-name: fall; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes fall { to { transform: translateY(110vh) rotate(540deg); } }
+@keyframes boing { from { transform: scale(.2) rotate(-12deg); } to { transform: scale(1) rotate(0); } }
+@keyframes wobble { 0%, 100% { transform: rotate(-10deg) scale(1); } 50% { transform: rotate(10deg) scale(1.15); } }
+@keyframes fadein { from { opacity: 0; } }
+.ach-list .item { align-items: flex-start; }
+.ach-list .item.done { background: #f5b70012; border-radius: 12px; }
+.ach-list .item.locked .emoji { filter: grayscale(1); opacity: .5; }
+.ach-list .bar { height: 8px; }
+.ach-who { font-size: 18px; white-space: nowrap; }

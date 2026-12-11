@@ -9,6 +9,7 @@ import * as comptes from './views/comptes.js';
 import * as genepi from './views/genepi.js';
 import * as bulletin from './views/bulletin.js';
 import * as plus from './views/plus.js';
+import { watchAchievements } from './achievements-ui.js';
 
 log('info', `démarrage v${APP_VERSION} ${isNative ? 'android' : 'web'}`);
 const app = document.getElementById('app');
@@ -69,6 +70,7 @@ function start() {
   subscribe(() => {
     for (const t of TABS) t.view.update();
     genepi.watchTournees();
+    watchAchievements();
     status.textContent = store.online ? '' : ' · hors ligne';
     renderBanners(banner);
     if (store.bulletin && store.bulletin.updated !== lastBulletin) { lastBulletin = store.bulletin.updated; scheduleMorning(store.bulletin); }
