@@ -17,7 +17,12 @@ npm run dev                                         # web app sur :5173
 
 ## Déploiement serveur
 
-Voir `deploy/` : service systemd, vhost nginx, `update.sh`.
+```bash
+curl -fsSL https://raw.githubusercontent.com/Kianouch/Genepi-Ops/main/deploy/install.sh -o genepi.sh
+sudo bash genepi.sh          # installation ou mise à jour (ensuite : sudo genepi-update)
+```
+
+Le script installe Node, le service systemd, le vhost Apache ou nginx et le certificat Let's Encrypt. Détails : `deploy/README-proxy.md`.
 
 ## Secrets GitHub (signature de l'APK)
 
