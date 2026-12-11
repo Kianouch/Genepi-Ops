@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as webpush from 'web-push';
 import { emptyState, apply, NOTIFY_TYPES } from '../shared/reducer.js';
-import { parisNow, distM } from '../shared/compute.js';
+import { parisNow, distM, toCSV } from '../shared/compute.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -111,12 +111,28 @@ function commit(op, fromUser) {
   if (recent.length > 300) recent = recent.slice(-300);
   save();
   broadcast({ type: 'op', ...entry });
+  if (/^(expense|tournee)\./.test(op.type)) writeComptes();
   if (NOTIFY_TYPES.has(op.type)) {
     const n = notifText(op);
     if (n) pushTo(op.type === 'alert.add' ? null : fromUser, { ...n, seq: state.seq });
   }
   return true;
 }
+
+// ---------- Tableur des comptes (sur le serveur, ouvrable dans Excel / LibreOffice) ----------
+const CSV_PATH = path.resolve(HERE, cfg.comptesCsv || path.join(DATA, 'comptes.csv'));
+let csvTimer = null;
+function writeComptes() {
+  clearTimeout(csvTimer);
+  csvTimer = setTimeout(() => {
+    try {
+      const tmp = CSV_PATH + '.tmp';
+      fs.writeFileSync(tmp, '\ufeff' + toCSV(state, users).replace(/\n/g, '\r\n') + '\r\n');
+      fs.renameSync(tmp, CSV_PATH);
+    } catch (e) { log('csv', e.message); }
+  }, 300);
+}
+writeComptes();
 
 // ---------- WebSocket ----------
 const clients = new Set();
@@ -224,6 +240,10 @@ const server = http.createServer(async (req, res) => {
         return send(res, r.ok ? 200 : 500, r);
       }
       if (p === '/api/bulletin') return send(res, 200, bulletin || {});
+      if (p === '/api/comptes.csv') {
+        const name = `genepi-ops-comptes-${parisNow().date}.csv`;
+        return send(res, 200, '\ufeff' + toCSV(state, users).replace(/\n/g, '\r\n'), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` });
+      }
       return send(res, 404, { error: 'inconnu' });
     }
 

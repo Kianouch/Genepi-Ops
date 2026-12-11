@@ -129,6 +129,18 @@ export function toCSV(state, users) {
     const b = bal[u.id];
     lines.push([u.name, b.paid.toFixed(2), b.share.toFixed(2), b.net.toFixed(2)].map((x) => String(x).replace('.', ',')).join(';'));
   }
+  const st = settlements(bal);
+  lines.push('');
+  lines.push(['Qui rembourse', 'À qui', 'Montant'].join(';'));
+  if (!st.length) lines.push('Tout le monde est quitte;;');
+  for (const x of st) lines.push([name(x.from), name(x.to), x.amount.toFixed(2).replace('.', ',')].join(';'));
+  const g = genepiStats(state, users);
+  lines.push('');
+  lines.push(['Génépi', 'Tournées payées', 'Euros', 'Shots bus'].join(';'));
+  for (const u of users) {
+    const x = g.stats[u.id];
+    lines.push([u.name, x.tournees, x.euros.toFixed(2).replace('.', ','), x.shots].join(';'));
+  }
   return lines.join('\n');
 }
 

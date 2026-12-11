@@ -167,6 +167,7 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `githubToken`, `githubRepo` | Envoi des logs en issues GitHub (token fine-grained, permission Issues en écriture) |
 | `seed[]` | Ops appliquées au premier démarrage (ex. dépenses déjà faites) |
 | `avalancheUrl`, `webcamUrl`, `pistesUrl` | Liens du bulletin |
+| `comptesCsv` | Chemin du tableur des comptes tenu à jour (par défaut `data/comptes.csv`) |
 
 Changer le `code` d'un pote déconnecte l'appareil qui l'utilisait. Après une modification : `systemctl restart genepi-ops`.
 
@@ -234,6 +235,11 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 ---
 
 ## Changelog
+
+### 0.1.2 — 11 décembre 2026
+- **Tableur des comptes sur le serveur** : `data/comptes.csv` est réécrit à chaque dépense ou tournée (UTF-8 avec BOM, séparateur `;`, s'ouvre directement dans Excel ou LibreOffice). Il contient les dépenses, les soldes, qui rembourse qui et le compteur de Génépi. L'emplacement se règle avec `comptesCsv` dans la config.
+- Téléchargement direct pour les connectés : `/api/comptes.csv`.
+- L'export CSV de l'appli contient aussi les remboursements et le compteur de Génépi.
 
 ### 0.1.1 — 11 décembre 2026
 - Un **code perso** par pote : on ne peut plus se connecter sous le nom d'un autre. La session est liée au code, et changer un code déconnecte l'appareil.
