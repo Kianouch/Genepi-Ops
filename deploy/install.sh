@@ -99,10 +99,18 @@ esac
 echo "Ports 80/443 : ${owner:-libres} → $PROXY"
 
 if [ "$PROXY" = apache ]; then
-  a2enmod -q proxy proxy_http proxy_wstunnel headers rewrite ssl >/dev/null
+  # On n'ajoute qu'un vhost (genepi.conf) : les autres sites et la config globale ne sont pas touchés.
+  # Seuls les modules manquants sont activés (ils ne changent rien aux sites existants).
+  apache2ctl configtest >/dev/null 2>&1 || die "La config Apache est déjà en erreur AVANT mon passage : je ne touche à rien (apache2ctl configtest)."
+  for m in proxy proxy_http proxy_wstunnel headers ssl; do
+    [ -e "/etc/apache2/mods-enabled/$m.load" ] || { a2enmod -q "$m" >/dev/null; echo "module $m activé"; }
+  done
   sed "s/__DOMAIN__/$DOMAIN/g; s/__PORT__/$PORT/g" "$DIR/deploy/apache-genepi.conf" > /etc/apache2/sites-available/genepi.conf
   a2ensite -q genepi >/dev/null
-  apache2ctl configtest 2>&1 | tail -1
+  if ! apache2ctl configtest; then
+    a2dissite -q genepi >/dev/null
+    die "configtest KO avec le vhost genepi : vhost désactivé, Apache laissé comme avant (pas rechargé)."
+  fi
   systemctl reload apache2
 elif [ "$PROXY" = nginx ]; then
   sed "s/__DOMAIN__/$DOMAIN/g; s/__PORT__/$PORT/g" "$DIR/deploy/nginx-genepi.conf" > /etc/nginx/sites-available/genepi
@@ -118,11 +126,12 @@ if [ "$PROXY" = apache ] || [ "$PROXY" = nginx ]; then
     echo "Certificat déjà présent"
     certbot renew -q --cert-name "$DOMAIN" || true
   else
-    apt-get install -y -qq certbot "python3-certbot-$PROXY" >/dev/null
+    command -v certbot >/dev/null || apt-get install -y -qq certbot >/dev/null
+    certbot plugins 2>/dev/null | grep -q "^\* $PROXY" || apt-get install -y -qq "python3-certbot-$PROXY" >/dev/null || true
     certbot "--$PROXY" -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect \
       || warn "certbot a échoué. Plan B : certificat d'origine Cloudflare (SSL/TLS > Origin Server), voir deploy/README-proxy.md."
   fi
-  [ "$PROXY" = apache ] && systemctl reload apache2 || true
+  [ "$PROXY" = apache ] && apache2ctl configtest >/dev/null 2>&1 && systemctl reload apache2 || true
   [ "$PROXY" = nginx ] && systemctl reload nginx || true
 fi
 
