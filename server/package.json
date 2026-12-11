@@ -1,0 +1,11 @@
+{
+  "name": "genepi-ops-server",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.js", "keys": "node gen-config.js" },
+  "dependencies": {
+    "web-push": "^4.0.0",
+    "ws": "^8.23.2"
+  }
+}

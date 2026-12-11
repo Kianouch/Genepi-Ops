@@ -1,0 +1,16 @@
+{
+  "appId": "net.kianouch.genepiops",
+  "appName": "G\u00e9n\u00e9pi Ops",
+  "webDir": "dist",
+  "android": {
+    "useLegacyBridge": true
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": false
+    },
+    "LocalNotifications": {
+      "iconColor": "#7cb342"
+    }
+  }
+}

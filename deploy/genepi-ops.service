@@ -1,0 +1,16 @@
+[Unit]
+Description=Génépi Ops (serveur)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=genepi
+WorkingDirectory=/opt/genepi-ops/server
+ExecStart=/usr/bin/env node server.js
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

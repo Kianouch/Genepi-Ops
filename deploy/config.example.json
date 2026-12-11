@@ -1,0 +1,25 @@
+{
+  "port": 8787,
+  "host": "127.0.0.1",
+  "dataDir": "../data",
+  "inviteCode": "CHANGE-MOI",
+  "secret": "CHANGE-MOI",
+  "githubToken": "",
+  "githubRepo": "Kianouch/Genepi-Ops",
+  "vapid": { "contact": "admin@example.com", "publicKey": "", "privateKey": "" },
+  "users": [
+    { "id": "a", "name": "Skieur A", "emoji": "🎥", "from": "2027-01-02", "until": "2027-01-12" },
+    { "id": "b", "name": "Skieur B", "emoji": "🦶", "from": "2027-01-02", "until": "2027-01-12" },
+    { "id": "c", "name": "Skieur C", "emoji": "🐴", "from": "2027-01-02", "until": "2027-01-07" }
+  ],
+  "appart": { "lat": 45.2065, "lon": 6.6528, "radius": 200 },
+  "skiHours": [8.5, 17.5],
+  "domain": { "minLat": 45.15, "maxLat": 45.23, "minLon": 6.60, "maxLon": 6.70 },
+  "mapCenter": [45.19, 6.65],
+  "meteoPoint": [45.19, 6.65],
+  "phones": [
+    { "label": "Urgences", "number": "112" }
+  ],
+  "places": ["Appart", "Bas des pistes", "Sommet Punta Bagna", "Resto", "Télésiège"],
+  "seed": []
+}

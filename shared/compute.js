@@ -1,0 +1,158 @@
+// Calculs : présence, comptes, jauges, Génépi.
+
+export const BUDGET = { bouffe: 30, bar: 60 };
+
+export function presentOn(users, date) {
+  return users.filter((u) => (!u.from || date >= u.from) && (!u.until || date <= u.until)).map((u) => u.id);
+}
+
+// Qui partage une dépense par défaut : les présents ce jour-là, sinon tout le monde (avant/après le séjour).
+export function defaultFor(users, date) {
+  const p = presentOn(users, date);
+  return p.length ? p : users.map((u) => u.id);
+}
+
+// Toutes les lignes de comptes : dépenses + tournées payées (prix > 0).
+export function ledger(state) {
+  const rows = state.expenses.map((e) => ({ ...e, kind: 'expense' }));
+  for (const t of state.tournees) {
+    if (t.price > 0 && t.payer) {
+      const drinkers = Object.entries(t.shots || {}).filter(([, n]) => n > 0).map(([u]) => u);
+      rows.push({
+        id: 't-' + t.id,
+        kind: 'tournee',
+        date: t.date,
+        amount: t.price,
+        cat: 'genepi',
+        label: `Tournée n°${t.num}`,
+        payer: t.payer,
+        for: drinkers.length ? drinkers : t.for || []
+      });
+    }
+  }
+  return rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0)));
+}
+
+export function balances(state, users) {
+  const bal = Object.fromEntries(users.map((u) => [u.id, { paid: 0, share: 0 }]));
+  for (const r of ledger(state)) {
+    const who = (r.for || []).filter((id) => bal[id]);
+    if (!who.length || !bal[r.payer]) continue;
+    bal[r.payer].paid += r.amount;
+    const part = r.amount / who.length;
+    for (const id of who) bal[id].share += part;
+  }
+  for (const id in bal) bal[id].net = round2(bal[id].paid - bal[id].share);
+  return bal;
+}
+
+// Qui rembourse qui (algorithme glouton, au centime).
+export function settlements(bal) {
+  const debt = [], cred = [];
+  for (const [id, b] of Object.entries(bal)) {
+    if (b.net < -0.005) debt.push({ id, v: -b.net });
+    else if (b.net > 0.005) cred.push({ id, v: b.net });
+  }
+  debt.sort((a, b) => b.v - a.v);
+  cred.sort((a, b) => b.v - a.v);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < debt.length && j < cred.length) {
+    const v = Math.min(debt[i].v, cred[j].v);
+    out.push({ from: debt[i].id, to: cred[j].id, amount: round2(v) });
+    debt[i].v -= v; cred[j].v -= v;
+    if (debt[i].v < 0.005) i++;
+    if (cred[j].v < 0.005) j++;
+  }
+  return out;
+}
+
+// Jauges : ce qui a été dépensé en bouffe / bar (Génépi compris) vs budget par jour et par personne.
+export function gauges(state, users, today) {
+  const rows = ledger(state);
+  const catOf = (c) => (c === 'genepi' ? 'bar' : c);
+  const res = {};
+  for (const cat of ['bouffe', 'bar']) {
+    const todayRows = rows.filter((r) => r.date === today && catOf(r.cat) === cat);
+    const spentToday = sum(todayRows.map((r) => r.amount));
+    const presentToday = defaultFor(users, today).length;
+    // Cumul sur le séjour : personnes-jours écoulés.
+    const start = minDate(users.map((u) => u.from).filter(Boolean));
+    let personDays = 0;
+    if (start && today >= start) {
+      for (let d = start; d <= today; d = addDays(d, 1)) personDays += presentOn(users, d).length;
+    }
+    const tripRows = rows.filter((r) => start && r.date >= start && r.date <= today && catOf(r.cat) === cat);
+    res[cat] = {
+      budget: BUDGET[cat],
+      today: { spent: spentToday, budget: BUDGET[cat] * presentToday },
+      trip: { spent: sum(tripRows.map((r) => r.amount)), budget: BUDGET[cat] * personDays }
+    };
+  }
+  return res;
+}
+
+export function genepiStats(state, users) {
+  const s = Object.fromEntries(users.map((u) => [u.id, { tournees: 0, euros: 0, shots: 0, offered: 0 }]));
+  for (const t of state.tournees) {
+    if (t.payer && s[t.payer]) { s[t.payer].tournees++; s[t.payer].euros += t.price || 0; s[t.payer].offered += sum(Object.values(t.shots || {})); }
+    for (const [u, n] of Object.entries(t.shots || {})) if (s[u]) s[u].shots += n;
+  }
+  for (const e of state.expenses) if (e.cat === 'genepi' && s[e.payer]) s[e.payer].euros += e.amount;
+  const ids = Object.keys(s);
+  const best = (f) => {
+    const vals = ids.map((id) => [id, f(s[id])]);
+    const max = Math.max(...vals.map(([, v]) => v));
+    return max > 0 ? vals.filter(([, v]) => v === max).map(([id]) => id) : [];
+  };
+  const badges = {
+    mecene: best((x) => x.euros + x.tournees),
+    pique: best((x) => x.shots - x.offered),
+    foie: best((x) => x.shots)
+  };
+  // Qui est en retard : moins de tournées payées que la moyenne.
+  const avg = ids.length ? sum(ids.map((id) => s[id].tournees)) / ids.length : 0;
+  const late = ids.filter((id) => s[id].tournees < avg - 0.5);
+  return { stats: s, badges, late };
+}
+
+export function toCSV(state, users) {
+  const name = (id) => users.find((u) => u.id === id)?.name || id;
+  const lines = [['Date', 'Libellé', 'Catégorie', 'Montant', 'Payé par', 'Pour'].join(';')];
+  for (const r of ledger(state)) {
+    lines.push([r.date, (r.label || '').replace(/;/g, ','), r.cat, r.amount.toFixed(2).replace('.', ','), name(r.payer), (r.for || []).map(name).join(' + ')].join(';'));
+  }
+  lines.push('');
+  const bal = balances(state, users);
+  lines.push(['Qui', 'A payé', 'Sa part', 'Solde'].join(';'));
+  for (const u of users) {
+    const b = bal[u.id];
+    lines.push([u.name, b.paid.toFixed(2), b.share.toFixed(2), b.net.toFixed(2)].map((x) => String(x).replace('.', ',')).join(';'));
+  }
+  return lines.join('\n');
+}
+
+export const sum = (a) => a.reduce((x, y) => x + y, 0);
+export const round2 = (x) => Math.round(x * 100) / 100;
+const minDate = (a) => (a.length ? a.reduce((x, y) => (x < y ? x : y)) : null);
+
+export function addDays(date, n) {
+  const d = new Date(date + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// Date du jour à Paris (YYYY-MM-DD) et heure décimale.
+export function parisNow(ts = Date.now()) {
+  const f = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  const p = Object.fromEntries(f.formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
+  const hour = Number(p.hour === '24' ? 0 : p.hour);
+  return { date: `${p.year}-${p.month}-${p.day}`, hour, minute: Number(p.minute), h: hour + Number(p.minute) / 60 };
+}
+
+export function distM(a, b) {
+  const R = 6371000, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}

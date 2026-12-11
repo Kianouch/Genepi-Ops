@@ -1,0 +1,230 @@
+// Tout ce qui touche au téléphone : GPS, notifications, mises à jour, partage de fichiers.
+import { registerPlugin } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { Browser } from '@capacitor/browser';
+import { Share } from '@capacitor/share';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { App } from '@capacitor/app';
+import { isNative, store, sendPosition, req, LS, nameOf } from './api.js';
+import { parisNow, distM } from '../shared/compute.js';
+import { log } from './log.js';
+import { h, sheet, toast } from './ui.js';
+
+export const APP_VERSION = __APP_VERSION__;
+export const shortVersion = (v) => v.split('.').slice(0, 2).join('.').concat(v.split('.')[2] && v.split('.')[2] !== '0' ? '.' + v.split('.')[2] : '');
+const REPO = 'Kianouch/Genepi-Ops';
+
+// ---------- Position ----------
+const BackgroundGeolocation = registerPlugin('BackgroundGeolocation');
+let lastFix = LS.get('lastFix', null);
+let lastSent = null;
+let watcherId = null;
+export const sharing = { get on() { return LS.get('share', true); }, set on(v) { LS.set('share', v); } };
+export const getLastFix = () => lastFix;
+
+export function shareAllowed(p, now = Date.now()) {
+  const s = store.settings || {};
+  const [h0, h1] = s.skiHours || [8.5, 17.5];
+  const { h } = parisNow(now);
+  if (!sharing.on) return 'partage coupé';
+  if (h < h0 || h > h1) return 'hors heures de ski';
+  if (s.appart && p && distM(p, s.appart) < (s.appart.radius || 200)) return "à l'appart";
+  return null;
+}
+
+async function onFix(p) {
+  lastFix = p; LS.set('lastFix', p);
+  const now = Date.now();
+  if (shareAllowed(p, now)) return;
+  const moved = lastSent ? distM(lastSent, p) : Infinity;
+  const since = lastSent ? now - lastSent.sentAt : Infinity;
+  // Au plus toutes les 2 minutes ; un peu plus vite si on a vraiment bougé (150 m).
+  if (since >= 120e3 || (moved > 150 && since >= 30e3)) {
+    lastSent = { ...p, sentAt: now };
+    if (!(await sendPosition(p))) lastSent.sentAt = now - 90e3; // on réessaie dans 30 s
+  }
+}
+
+export async function startTracking() {
+  if (watcherId !== null) return;
+  if (isNative) {
+    try {
+      watcherId = await BackgroundGeolocation.addWatcher({
+        backgroundTitle: 'Génépi Ops : radar actif',
+        backgroundMessage: 'Tes potes te voient sur la carte. Coupe le partage dans l\'appli.',
+        requestPermissions: true,
+        stale: false,
+        distanceFilter: 0
+      }, (loc, err) => {
+        if (err) {
+          log('warn', 'GPS', err.code, err.message);
+          if (err.code === 'NOT_AUTHORIZED') toast('Autorise la position dans les réglages pour le radar');
+          return;
+        }
+        onFix({ lat: loc.latitude, lon: loc.longitude, acc: loc.accuracy, alt: loc.altitude, ts: loc.time || Date.now() });
+      });
+    } catch (e) { log('error', 'démarrage GPS', e); }
+  } else if ('geolocation' in navigator) {
+    watcherId = navigator.geolocation.watchPosition(
+      (pos) => onFix({ lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, alt: pos.coords.altitude, ts: pos.timestamp }),
+      (e) => log('warn', 'GPS web', e.message),
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 60000 }
+    );
+  }
+}
+
+// Position immédiate (Moment épique, SOS) : dernière position si récente, sinon on demande.
+export async function currentPosition() {
+  if (lastFix && Date.now() - lastFix.ts < 90e3) return lastFix;
+  return new Promise((resolve) => {
+    if (!('geolocation' in navigator)) return resolve(lastFix);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, ts: pos.timestamp }),
+      () => resolve(lastFix),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+    );
+  });
+}
+
+// ---------- Notifications ----------
+let notifId = 1000;
+export async function setupNotifications() {
+  if (isNative) {
+    try {
+      await LocalNotifications.requestPermissions();
+      await LocalNotifications.createChannel({ id: 'alertes', name: 'Alertes (SOS, immobile)', importance: 5, vibration: true });
+      await LocalNotifications.createChannel({ id: 'bande', name: 'RDV et tournées', importance: 4, vibration: true });
+      await LocalNotifications.createChannel({ id: 'matin', name: 'Bulletin du matin', importance: 3 });
+    } catch (e) { log('warn', 'notifications', e); }
+  }
+}
+
+export async function notify(title, body, { urgent = false } = {}) {
+  if (isNative) {
+    try {
+      await LocalNotifications.schedule({ notifications: [{ id: notifId++, title, body, channelId: urgent ? 'alertes' : 'bande' }] });
+    } catch (e) { log('warn', 'notif', e); }
+  } else if ('Notification' in window && Notification.permission === 'granted') {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) reg.showNotification(title, { body, icon: '/icon-192.png', tag: 'genepi-' + notifId++ });
+    else new Notification(title, { body });
+  }
+  if (document.visibilityState === 'visible') toast(`${title} · ${body}`, 5000);
+}
+
+export function notifyOp(op) {
+  const d = op.data;
+  switch (op.type) {
+    case 'rdv.add': return notify(`📍 RDV ${d.place}`, `${nameOf(d.by)} : rendez-vous à ${d.time}`);
+    case 'sos.add': return notify(`🆘 SOS ${nameOf(d.user)}`, 'Ouvre le radar pour voir sa position', { urgent: true });
+    case 'alert.add': return notify(`⚠️ ${nameOf(d.user)} ne bouge plus`, 'Immobile depuis 20 min. Chute ou pause bar ?', { urgent: true });
+    case 'tournee.start': return; // géré par l'écran de tournée
+  }
+}
+
+// Notif locale de 8 h (Android) avec la météo prévue, reprogrammée à chaque nouveau bulletin.
+export async function scheduleMorning(bulletin) {
+  if (!isNative || !bulletin?.days) return;
+  const now = new Date();
+  const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 8, 0, 0);
+  if (now >= target) target.setDate(target.getDate() + 1);
+  const date = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(target.getDate()).padStart(2, '0')}`;
+  const d = bulletin.days.find((x) => x.date === date);
+  const body = d ? `${d.sky}, ${Math.round(d.tminHaut)}/${Math.round(d.tmaxHaut)}° en haut, ${d.snowfallHaut || 0} cm de fraîche, vent ${Math.round(d.wind)} km/h` : 'Ouvre le bulletin';
+  try {
+    await LocalNotifications.cancel({ notifications: [{ id: 800 }] });
+    await LocalNotifications.schedule({ notifications: [{ id: 800, title: '☀️ Bulletin du matin', body, channelId: 'matin', schedule: { at: target, allowWhileIdle: true } }] });
+  } catch (e) { log('warn', 'notif 8 h', e); }
+}
+
+// Web push (iPhone, web app sur l'écran d'accueil).
+export async function enableWebPush() {
+  if (isNative || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+    toast("Notifications : ajoute d'abord l'appli à l'écran d'accueil (Partager > Sur l'écran d'accueil)", 5000);
+    return false;
+  }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('Notifications refusées'); return false; }
+  if (!store.vapidPublicKey) { toast('Serveur sans clé de notification'); return false; }
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(store.vapidPublicKey) });
+  await req('/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } });
+  LS.set('webpush', true);
+  toast('Notifications activées 👍');
+  return true;
+}
+function b64ToU8(b64) {
+  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+// ---------- Mises à jour ----------
+export function newer(a, b) {
+  const pa = a.replace(/^v/, '').split('.').map(Number), pb = b.replace(/^v/, '').split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) > (pb[i] || 0)) return true; if ((pa[i] || 0) < (pb[i] || 0)) return false; }
+  return false;
+}
+
+export async function checkUpdate({ silent = true } = {}) {
+  try {
+    if (isNative) {
+      const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
+      if (!r.ok) throw new Error('GitHub ' + r.status);
+      const rel = await r.json();
+      const apk = (rel.assets || []).find((a) => a.name.endsWith('.apk'));
+      if (apk && newer(rel.tag_name, APP_VERSION)) {
+        sheet(`Nouvelle version ${rel.tag_name.replace(/^v/, '')} 🎉`, (close) => h('div', {},
+          h('p', {}, `Tu as la ${shortVersion(APP_VERSION)}. Télécharge l'APK puis ouvre-le pour installer par-dessus (tes données restent).`),
+          rel.body ? h('pre', { class: 'notes' }, rel.body.slice(0, 1500)) : null,
+          h('button', { class: 'btn big', onclick: () => { Browser.open({ url: apk.browser_download_url }); close(); } }, '⬇️ Télécharger'),
+          h('button', { class: 'btn ghost', onclick: close }, 'Plus tard')));
+        return true;
+      }
+    } else {
+      const j = await req('/api/version');
+      if (j.version && j.version !== APP_VERSION) {
+        toast(`Nouvelle version ${j.version}, je recharge…`);
+        const reg = await navigator.serviceWorker?.getRegistration();
+        await reg?.update();
+        setTimeout(() => location.reload(), 1500);
+        return true;
+      }
+    }
+    if (!silent) toast(`Tu es à jour (${shortVersion(APP_VERSION)}) 👌`);
+  } catch (e) {
+    log('warn', 'check mise à jour', e.message);
+    if (!silent) toast('Impossible de vérifier : ' + e.message);
+  }
+  return false;
+}
+
+// ---------- Fichiers ----------
+export async function shareFile(name, blob, mime) {
+  if (isNative) {
+    const data = await blobToB64(blob);
+    const f = await Filesystem.writeFile({ path: name, data, directory: Directory.Cache });
+    await Share.share({ title: name, files: [f.uri] });
+    return;
+  }
+  const file = new File([blob], name, { type: mime });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = h('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+}
+function blobToB64(blob) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+}
+
+export async function deviceInfo() {
+  let info = navigator.userAgent;
+  if (isNative) { try { const a = await App.getInfo(); info = `${a.name} ${a.version} (${a.build}) · ${navigator.userAgent}`; } catch {} }
+  return info;
+}
+
+export function onResume(fn) {
+  if (isNative) App.addListener('resume', fn);
+  else document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && fn());
+}
