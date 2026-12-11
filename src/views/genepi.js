@@ -225,24 +225,24 @@ function details(t) {
   });
 }
 
-// ---------- Achievements (tous visibles, avec la progression de chacun) ----------
+// ---------- Achievements : cachés tant que personne ne les a débloqués ----------
 let achOpen = false;
 function achievementsCard() {
   const per = Object.fromEntries(store.users.map((u) => [u.id, achievementsOf(store.state, store.users, u.id)]));
-  const mine = per[store.me] || [];
-  const doneCount = mine.filter((a) => a.done).length;
-  const list = achOpen ? mine : [...mine].sort((a, b) => (b.done - a.done) || (b.progress / b.goal - a.progress / a.goal)).slice(0, 5);
+  const all = per[store.me] || [];
+  const mineDone = all.filter((a) => a.done).length;
+  const rows = all.map((a) => ({ a, who: store.users.filter((u) => per[u.id].find((x) => x.id === a.id)?.done) }));
+  const known = rows.filter((r) => r.who.length).sort((x, y) => y.who.some((u) => u.id === store.me) - x.who.some((u) => u.id === store.me));
+  const hidden = rows.length - known.length;
+  const shown = achOpen ? known : known.slice(0, 5);
   return h('div', { class: 'card ach-list' },
-    h('h3', {}, `🏅 Achievements · ${doneCount}/${mine.length} pour toi`),
-    ...list.map((a) => {
-      const who = store.users.filter((u) => per[u.id].find((x) => x.id === a.id)?.done);
-      return h('div', { class: 'item ' + (a.done ? 'done' : 'locked') },
-        h('span', { class: 'emoji' }, a.emoji),
-        h('div', { class: 'grow' },
-          h('b', {}, a.name), h('small', {}, a.desc),
-          a.goal > 1 && !a.done ? h('div', { class: 'bar' }, h('i', { style: { width: (a.progress / a.goal) * 100 + '%' } })) : null,
-          a.goal > 1 && !a.done ? h('small', {}, `${a.progress} / ${a.goal}`) : null),
-        h('span', { class: 'ach-who', title: who.map((u) => u.name).join(', ') }, who.map((u) => u.emoji).join('') || '—'));
-    }),
-    h('button', { class: 'btn small ghost', onclick: () => { achOpen = !achOpen; update(); } }, achOpen ? 'Réduire' : `Voir les ${mine.length}`));
+    h('h3', {}, `🏅 Achievements · ${mineDone}/${all.length} pour toi`),
+    known.length ? null : h('p', { class: 'muted' }, 'Rien de débloqué pour l\'instant. Il y en a ' + all.length + ' à trouver. Aucun indice. Buvez.'),
+    ...shown.map(({ a, who }) => h('div', { class: 'item ' + (who.some((u) => u.id === store.me) ? 'done' : 'locked') },
+      h('span', { class: 'emoji' }, a.emoji),
+      h('div', { class: 'grow' }, h('b', {}, a.name), h('small', {}, a.desc)),
+      h('span', { class: 'ach-who', title: who.map((u) => u.name).join(', ') }, who.map((u) => u.emoji).join('')))),
+    known.length > 5 ? h('button', { class: 'btn small ghost', onclick: () => { achOpen = !achOpen; update(); } }, achOpen ? 'Réduire' : `Voir les ${known.length} débloqués`) : null,
+    hidden ? h('div', { class: 'ach-hidden' }, ...Array.from({ length: hidden }, () => h('span', {}, '❓'))) : null,
+    hidden ? h('small', { class: 'muted' }, `${hidden} encore secrets`) : null);
 }

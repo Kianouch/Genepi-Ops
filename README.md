@@ -57,7 +57,7 @@
 |---|---|
 | 🗺️ **Radar** | **Classement du jour** (km, dénivelé, altitude max, temps de ski, estimés depuis les points du radar). Position de chacun sur la carte (OpenTopoMap + pistes OpenSnowMap) avec l'heure de la dernière mise à jour et la distance. Bouton **RDV** (lieu + heure, notifié aux autres). Bouton **⭐ Moment épique**. Partage coupé automatiquement hors heures de ski et à l'appart, ou à la main. |
 | 💶 **Comptes** | Ajout d'une dépense en quelques taps (montant, catégorie, qui paie, pour qui). Partage au prorata des jours de présence. Jauges bouffe (30 €/jour/pers.) et bar + Génépi (60 €/jour/pers.), du jour et du séjour. Soldes et « qui doit quoi ». Export CSV. |
-| 🥃 **Génépi** | Compteur de tournées (qui a payé, combien, shots bus), qui est en retard, badges **Mécène**, **Pique-assiette**, **Foie d'acier**, et 22 **achievements** visibles avec leur progression (animation + notif au déblocage). Types de tournée : 🥃 Génépi, 🍺 Fart, 🍻 Bière (bar détecté par GPS). Bouton **Tournée !** : compte à rebours synchronisé sur tous les téléphones, photo automatique au même instant, **triptyque** avec numéro, date, heure et payeur, à partager. |
+| 🥃 **Génépi** | Compteur de tournées (qui a payé, combien, shots bus), qui est en retard, badges **Mécène**, **Pique-assiette**, **Foie d'acier**, et des **achievements secrets** (animation + notif au déblocage). Types de tournée : 🥃 Génépi, 🍺 Fart, 🍻 Bière (bar détecté par GPS). Bouton **Tournée !** : compte à rebours synchronisé sur tous les téléphones, photo automatique au même instant, **triptyque** avec numéro, date, heure et payeur, à partager. |
 | ☀️ **Bulletin** | Météo sommet (~2 700 m) et village (1 550 m) : température, ciel, vent, hauteur de neige, neige fraîche, isotherme 0 °C, prévisions à 3 jours (Open-Meteo). Risque d'avalanche du jour noté par la bande, lien vers le bulletin officiel, webcam, pistes ouvertes. Notification à 8 h. |
 | ⋯ **Plus** | Checklist hors-piste du jour (DVA, pelle, sonde, risque lu) avec l'état des autres. **SOS**. Numéros d'urgence. Liste des moments épiques (pour retrouver les rushes GoPro). Réglages : mises à jour, envoi des logs, partage de position, notifications. |
 
@@ -236,9 +236,11 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 
 ## Changelog
 
+### 0.1.8 — 11 décembre 2026
+- Les achievements sont **secrets** : on ne voit que ceux que quelqu'un a déjà débloqués. Les autres s'affichent en ❓, sans nom, sans condition et sans progression. Seul le compteur global reste visible.
+
 ### 0.1.7 — 11 décembre 2026
-- **22 achievements** sur les tournées de shots, de Fart et de bière (Baptême, Foie en titane, Pique-assiette pro, Hibou, Train fou, Tour des bars, Irlandais d'adoption, Grand chelem, Fantôme, La réponse…). Aucun n'est caché : chacun est affiché avec sa condition, ta progression et les emojis de ceux qui l'ont débloqué (onglet Génépi).
-- **Déblocage** : mini-animation (confettis de verres, carte qui rebondit, vibration) et notif à toute la bande, y compris en push web sur iPhone.
+- **Achievements** sur les tournées de shots, de Fart et de bière. Au déblocage : mini-animation (confettis, carte qui rebondit, vibration) et notif à toute la bande, y compris en push web sur iPhone.
 
 ### 0.1.6 — 11 décembre 2026
 - **Tournée de bière : lieu détecté par GPS.** Au lancement, l'appli prend la position et choisit le bar calibré le plus proche (à moins de 80 m). Si la position est inconnue, si on est trop loin ou entre les deux bars, on choisit à la main.

@@ -102,3 +102,4 @@ pre.notes { white-space: pre-wrap; background: #0b1a12; padding: 10px; border-ra
 .ach-list .item.locked .emoji { filter: grayscale(1); opacity: .5; }
 .ach-list .bar { height: 8px; }
 .ach-who { font-size: 18px; white-space: nowrap; }
+.ach-hidden { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 20px; opacity: .6; }
