@@ -167,7 +167,7 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `githubToken`, `githubRepo` | Envoi des logs en issues GitHub (token fine-grained, permission Issues en écriture) |
 | `seed[]` | Ops appliquées au premier démarrage (ex. dépenses déjà faites) |
 | `avalancheUrl`, `webcamUrl`, `pistesUrl` | Liens du bulletin |
-| `admins` | Ids des comptes qui peuvent calibrer les bars (par défaut : le premier de `users`) |
+| `admins` | Ids des comptes qui peuvent calibrer les bars et ouvrir l'écran 🛠️ Admin (par défaut : le premier de `users`) |
 | `achievementNames` | Renommages perso d'achievements (`{ "id": "Nom" }`), gardés hors du dépôt |
 | `customAchievements` | Achievements perso à base de règles, gardés hors du dépôt (voir ci-dessous) |
 | `comptesCsv` | Chemin du tableur des comptes tenu à jour (par défaut `data/comptes.csv`) |
@@ -259,6 +259,15 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 ---
 
 ## Changelog
+
+### 0.1.13 — 12 décembre 2026
+- 🛠️ **Écran Admin** (Plus › Réglages), visible et autorisé côté serveur pour les seuls `admins` :
+  - journal des actions (dépenses, tournées, RDV, SOS, calibrages…), des connexions réussies, des codes faux et des refus, filtrable par type et par personne ;
+  - état de chaque téléphone : dernière activité, version de l'appli, appareil, IP, dernière position, temps réel connecté, notifs push ;
+  - connexions bloquées en cours, avec un bouton pour lever les blocages ;
+  - santé du serveur : version, uptime, RAM, taille des données et des photos, compteurs.
+- Le journal est gardé sur le serveur dans `data/audit.log` (5 000 dernières lignes).
+- Les achievements sont maintenant vérifiés côté serveur après chaque action, pas seulement après les tournées : les achievements perso déclenchent aussi leur push.
 
 ### 0.1.12 — 12 décembre 2026
 - 🤫 **Achievements perso** définis dans la config du serveur (`customAchievements`) : des règles simples sur les dépenses, les Moments épiques, les RDV, les SOS et les tournées. Ils ne sont jamais dans le dépôt, et ne partent qu'aux téléphones connectés.

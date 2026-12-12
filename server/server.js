@@ -115,8 +115,9 @@ function commit(op, fromUser) {
   if (recent.length > 300) recent = recent.slice(-300);
   save();
   broadcast({ type: 'op', ...entry });
+  if (fromUser !== undefined) audit('op', fromUser || 'serveur', opSummary(op));
   if (/^(expense|tournee)\./.test(op.type)) writeComptes();
-  if (/^tournee\./.test(op.type)) checkAchievements();
+  checkAchievements(); // les achievements perso portent aussi sur dépenses, moments, RDV, SOS
   if (NOTIFY_TYPES.has(op.type)) {
     const n = notifText(op);
     if (n) pushTo(op.type === 'alert.add' ? null : fromUser, { ...n, seq: state.seq });
@@ -158,6 +159,74 @@ function writeComptes() {
 }
 writeComptes();
 
+// ---------- Admin : journal des actions et activité des téléphones ----------
+const AUDIT_FILE = path.join(DATA, 'audit.log');
+const STARTED = Date.now();
+let auditLog = [];
+try { auditLog = fs.readFileSync(AUDIT_FILE, 'utf8').trim().split('\n').slice(-1000).map((l) => JSON.parse(l)); } catch {}
+function audit(kind, user, text, extra = {}) {
+  const e = { ts: Date.now(), kind, user: user || null, text, ...extra };
+  auditLog.push(e);
+  if (auditLog.length > 1000) auditLog = auditLog.slice(-1000);
+  fs.appendFile(AUDIT_FILE, JSON.stringify(e) + '\n', () => {});
+}
+// Rotation simple : on garde les 5000 dernières lignes.
+setInterval(() => {
+  try { const l = fs.readFileSync(AUDIT_FILE, 'utf8').trim().split('\n'); if (l.length > 6000) fs.writeFileSync(AUDIT_FILE, l.slice(-5000).join('\n') + '\n'); } catch {}
+}, 6 * 3600000).unref();
+const eur = (n) => (n != null ? `${n} €` : '');
+function opSummary(op) {
+  const d = op.data || {};
+  switch (op.type) {
+    case 'expense.add': return `dépense ${eur(d.amount)} « ${d.label || d.cat} » payée par ${nameOf(d.payer)}`;
+    case 'expense.del': return 'dépense supprimée';
+    case 'tournee.start': return `tournée ${d.kind || 'genepi'}${d.venue ? ' au ' + d.venue : ''} lancée`;
+    case 'tournee.update': return `tournée modifiée${d.payer ? ' (payeur ' + nameOf(d.payer) + ')' : ''}${d.price != null ? ' prix ' + eur(d.price) : ''}`;
+    case 'tournee.photo': return 'photo de tournée';
+    case 'tournee.del': return 'tournée supprimée';
+    case 'moment.add': return 'Moment épique';
+    case 'moment.del': return 'Moment épique supprimé';
+    case 'rdv.add': return `RDV ${d.place} à ${d.time}`;
+    case 'rdv.del': return 'RDV annulé';
+    case 'sos.add': return '🆘 SOS';
+    case 'sos.ack': return 'SOS vu';
+    case 'alert.add': return `alerte : ${d.text || d.kind || ''}`;
+    case 'alert.ack': return 'alerte vue';
+    case 'check.set': return `checklist : ${d.item} ${d.value ? '✓' : '✗'}`;
+    case 'venue.set': return `bar calibré : ${d.name}`;
+    case 'risk.set': return `risque avalanche ${d.date} : ${d.value}`;
+    default: return op.type;
+  }
+}
+const activity = {}; // user -> { seen, ip, ua, app, pos }
+function touch(user, req, url) {
+  const a = (activity[user] ||= {});
+  a.seen = Date.now();
+  a.ip = clientIp(req);
+  a.ua = String(req.headers['user-agent'] || '').slice(0, 200);
+  const v = req.headers['x-app-version'] || url?.searchParams.get('v');
+  if (v) a.app = String(v).slice(0, 40);
+}
+function dirSize(dir) {
+  let n = 0, files = 0;
+  try { for (const f of fs.readdirSync(dir)) { const st = fs.statSync(path.join(dir, f)); if (st.isFile()) { n += st.size; files++; } } } catch {}
+  return { bytes: n, files };
+}
+function adminInfo() {
+  const now = Date.now();
+  const ws = {};
+  for (const c of clients) ws[c.user] = (ws[c.user] || 0) + 1;
+  return {
+    server: { version: VERSION, node: process.version, startedAt: STARTED, uptime: now - STARTED, rss: process.memoryUsage().rss, seq: state.seq, wsTotal: clients.size },
+    data: { photos: dirSize(PHOTOS), data: dirSize(DATA) },
+    counts: { expenses: state.expenses.length, tournees: state.tournees.length, moments: state.moments.length, rdvs: state.rdvs.length, sos: state.sos.length },
+    users: users.map((u) => ({ id: u.id, name: u.name, emoji: u.emoji, ...activity[u.id], ws: ws[u.id] || 0, push: (pushSubs[u.id] || []).length, lastPos: (positions[u.id] || []).at(-1)?.ts || null, points: (positions[u.id] || []).length })),
+    lockouts: [...fails.entries()].map(([ip, f]) => ({ ip, fails: f.n, until: f.until > now ? f.until : null, last: f.last })).filter((x) => x.until || now - x.last < LOCK_MS),
+    globalLockUntil: globalUntil > now ? globalUntil : null,
+    audit: auditLog.slice(-400).reverse()
+  };
+}
+
 // ---------- WebSocket ----------
 const clients = new Set();
 function broadcast(msg) {
@@ -167,7 +236,7 @@ function broadcast(msg) {
 
 // ---------- HTTP ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.txt': 'text/plain' };
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-App-Version', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 function send(res, code, body, headers = {}) {
   const isBuf = Buffer.isBuffer(body);
   res.writeHead(code, { ...CORS, 'Content-Type': isBuf ? 'application/octet-stream' : 'application/json', ...headers });
@@ -233,6 +302,7 @@ const server = http.createServer(async (req, res) => {
       const wait = lockedFor(ip);
       if (wait) {
         log('login bloqué', ip);
+        audit('login', null, 'connexion refusée : IP bloquée', { ip });
         return send(res, 429, { error: `Trop de codes faux. Réessaie dans ${Math.ceil(wait / 60000)} min.` });
       }
       const { code, user } = await json(req);
@@ -240,18 +310,32 @@ const server = http.createServer(async (req, res) => {
       if (!users.find((u) => u.id === user) || !sameText(code, codeOf(user))) {
         const left = loginFailed(ip);
         log('login refusé', user, ip);
+        audit('login', null, `code faux pour ${nameOf(user)}${left ? '' : ' → IP bloquée ' + LOCK_MS / 60000 + ' min'}`, { ip, ua: String(req.headers['user-agent'] || '').slice(0, 120) });
         await new Promise((r) => setTimeout(r, 1000)); // freine les essais en rafale
         if (!left) return send(res, 429, { error: `Trop de codes faux. Bloqué ${LOCK_MS / 60000} min.` });
         return send(res, 403, { error: `Code faux. Pas de Génépi pour toi. (${left} essai${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''})` });
       }
       fails.delete(ip);
       log('login', user);
+      audit('login', user, 'connexion réussie', { ip, ua: String(req.headers['user-agent'] || '').slice(0, 120) });
       return send(res, 200, { token: sign(user), user });
     }
 
     if (p.startsWith('/api/')) {
       const me = auth(req, url);
       if (!me) return send(res, 401, { error: 'non connecté' });
+      touch(me, req, url);
+
+      if (p === '/api/admin' || p.startsWith('/api/admin/')) {
+        if (!settings.admins.includes(me)) { audit('admin', me, 'accès admin refusé'); return send(res, 403, { error: 'réservé à l\'admin' }); }
+        if (p === '/api/admin') return send(res, 200, adminInfo());
+        if (p === '/api/admin/unlock' && req.method === 'POST') {
+          fails.clear(); globalUntil = 0; globalFails = [];
+          audit('admin', me, 'blocages de connexion levés');
+          return send(res, 200, { ok: true });
+        }
+        return send(res, 404, { error: 'inconnu' });
+      }
 
       if (p === '/api/state') {
         return send(res, 200, { state: publicState(), positions: lastPositions(), users: users.map(({ code, ...u }) => u), settings, me, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now() });
@@ -260,7 +344,7 @@ const server = http.createServer(async (req, res) => {
         const { ops = [] } = await json(req);
         for (const op of ops) {
           if (op.type === 'alert.add') continue; // réservé au serveur
-          if (op.type === 'venue.set' && !settings.admins.includes(me)) { log('calibrage refusé', me); continue; }
+          if (op.type === 'venue.set' && !settings.admins.includes(me)) { log('calibrage refusé', me); audit('admin', me, 'calibrage de bar refusé'); continue; }
           commit(op, me);
         }
         return send(res, 200, { ok: true, seq: state.seq });
@@ -340,6 +424,7 @@ server.on('upgrade', (req, socket, head) => {
   if (!me) { socket.destroy(); return; }
   wss.handleUpgrade(req, socket, head, (ws) => {
     ws.user = me;
+    touch(me, req, url);
     ws.isAlive = true;
     clients.add(ws);
     ws.on('pong', () => (ws.isAlive = true));

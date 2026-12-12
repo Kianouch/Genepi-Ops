@@ -7,6 +7,7 @@ import { getLogs, clearLogs, errorCount } from '../log.js';
 import { momentEpique } from './radar.js';
 import { VENUES } from './genepi.js';
 import { uid } from '../ui.js';
+import { openAdmin, isAdmin } from './admin.js';
 
 let root, goRadar;
 export function mount(el, { onShowOnMap }) { root = el; goRadar = onShowOnMap; update(); }
@@ -54,6 +55,7 @@ export function update() {
       h('button', { class: 'btn', onclick: () => checkUpdate({ silent: false }) }, '🔄 Vérifier les mises à jour'),
       h('button', { class: 'btn', onclick: sendLogs }, `🐞 Envoyer les logs${errorCount() ? ` (${errorCount()} erreurs)` : ''}`),
       !isNative ? h('button', { class: 'btn', onclick: enableWebPush }, LS.get('webpush', false) ? '🔔 Notifications actives (réactiver)' : '🔔 Activer les notifications') : null,
+      isAdmin() ? h('button', { class: 'btn gold', onclick: openAdmin }, '🛠️ Admin') : null,
       h('h3', {}, '🍻 Bars (détection auto des tournées de bière)'),
       ...VENUES.map((v) => {
         const c = store.state.venues?.[v];

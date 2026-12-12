@@ -103,3 +103,9 @@ pre.notes { white-space: pre-wrap; background: #0b1a12; padding: 10px; border-ra
 .ach-list .bar { height: 8px; }
 .ach-who { font-size: 18px; white-space: nowrap; }
 .ach-hidden { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 20px; opacity: .6; }
+/* Admin */
+.admin .item small { display: block; }
+.admin .mono { font-family: ui-monospace, monospace; font-size: 12px; opacity: .7; min-width: 92px; }
+.admin .log-login b { color: #ffd166; }
+.admin .log-admin b { color: #ff6b6b; }
+.admin .chips { margin: 6px 0; }
