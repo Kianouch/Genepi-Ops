@@ -17,6 +17,7 @@ export const store = Object.assign({
   state: emptyState(), positions: {}, users: [], settings: {}, me: session?.user, bulletin: null, offset: 0, online: false, vapidPublicKey: null
 }, LS.get('cache', {}));
 store.state = Object.assign(emptyState(), store.state);
+store.lastSync = LS.get('lastSync', 0);
 let queue = LS.get('queue', []);
 let lastNotified = LS.get('lastNotified', 0);
 
@@ -88,6 +89,8 @@ export function dispatch(type, data) {
   return op;
 }
 export const pendingCount = () => queue.length;
+// Dernier échange réussi avec le serveur (affiché sur le radar).
+export function markSync() { store.lastSync = Date.now(); LS.set('lastSync', store.lastSync); }
 
 let flushing = false;
 export async function flush() {
@@ -98,6 +101,7 @@ export async function flush() {
     await req('/api/ops', { method: 'POST', body: { ops: batch } });
     const sent = new Set(batch.map((o) => o.opId));
     queue = queue.filter((o) => !sent.has(o.opId)); LS.set('queue', queue);
+    markSync();
     changed();
     if (queue.length) setTimeout(flush, 100);
   } catch (e) {
@@ -114,6 +118,7 @@ export async function refresh() {
   if (lastNotified > j.state.seq) { lastNotified = j.state.seq; LS.set('lastNotified', lastNotified); }
   Object.assign(store, { state, positions: j.positions, users: j.users, settings: j.settings, me: j.me, bulletin: j.bulletin, vapidPublicKey: j.vapidPublicKey, serverVersion: j.version });
   if (!store.offset) store.offset = j.serverTime - Date.now();
+  markSync();
   changed();
 }
 
@@ -121,16 +126,19 @@ export async function refresh() {
 let ws, wsRetry = 1000;
 export function connect() {
   if (!session) return;
-  const url = (BASE || location.origin).replace(/^http/, 'ws') + '/ws?t=' + encodeURIComponent(session.token) + '&v=' + encodeURIComponent(`${__APP_VERSION__}-${isNative ? 'android' : 'web'}`);
+  const url = (BASE || location.origin).replace(/^http/, 'ws') + '/ws';
   try { ws = new WebSocket(url); } catch (e) { log('warn', 'ws', e); return retry(); }
   ws.onopen = async () => {
+    ws.send(JSON.stringify({ type: 'auth', t: session.token, v: `${__APP_VERSION__}-${isNative ? 'android' : 'web'}` }));
     wsRetry = 1000; store.online = true; changed();
     syncClock();
     try { await refresh(); } catch (e) { log('warn', 'refresh', e.message); }
     flush();
+    setTimeout(flushPhotos, 1500); // après les ops : la tournée doit exister côté serveur
   };
   ws.onmessage = (ev) => {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
+    markSync();
     if (m.type === 'op') {
       apply(store.state, m.op);
       store.state.seq = Math.max(store.state.seq, m.seq);
@@ -187,6 +195,7 @@ export async function sendPosition(p) {
     } else j = await req('/api/pos', { method: 'POST', body });
     store.positions[store.me] = { lat: p.lat, lon: p.lon, acc: p.acc, ts: p.ts };
     for (const e of j.events || []) { apply(store.state, e.op); maybeNotify(e.seq, e.op); }
+    markSync();
     changed();
     return true;
   } catch (e) {
@@ -195,17 +204,76 @@ export async function sendPosition(p) {
   }
 }
 
-export async function uploadPhoto(tourneeId, blob) {
-  for (let i = 0; i < 5; i++) {
-    try {
-      return await req('/api/photo?tournee=' + encodeURIComponent(tourneeId), { method: 'POST', raw: blob, headers: { 'Content-Type': 'image/jpeg' } });
-    } catch (e) {
-      log('warn', 'photo, essai ' + (i + 1), e.message);
-      await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
-    }
-  }
-  throw new Error('photo non envoyée');
+// ---------- Photos de tournée : file d'attente persistante (IndexedDB) jusqu'à l'envoi réussi ----------
+const idb = () => new Promise((res, rej) => {
+  const r = indexedDB.open('genepi', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'key' });
+  r.onsuccess = () => res(r.result);
+  r.onerror = () => rej(r.error);
+});
+async function photoStore(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('photos', mode);
+    const out = fn(tx.objectStore('photos'));
+    tx.oncomplete = () => res(out?.result);
+    tx.onerror = () => rej(tx.error);
+  });
 }
+let photoPending = 0;
+export const pendingPhotos = () => photoPending;
+async function countPhotos() {
+  try { photoPending = await photoStore('readonly', (st) => st.count()); } catch { photoPending = 0; }
+  changed();
+}
+export async function uploadPhoto(tourneeId, blob) {
+  const key = `${tourneeId}_${session?.user}`;
+  try { await photoStore('readwrite', (st) => st.put({ key, tourneeId, blob, ts: Date.now() })); }
+  catch (e) { log('warn', 'photo : stockage local impossible', e.message); return sendPhoto(tourneeId, blob); }
+  await countPhotos();
+  flushPhotos();
+}
+const sendPhoto = (tourneeId, blob) => req('/api/photo?tournee=' + encodeURIComponent(tourneeId), { method: 'POST', raw: blob, headers: { 'Content-Type': 'image/jpeg' } });
+let photoFlushing = false;
+export async function flushPhotos() {
+  if (photoFlushing || !session || !('indexedDB' in window)) return;
+  photoFlushing = true;
+  try {
+    const all = (await photoStore('readonly', (st) => st.getAll())) || [];
+    for (const p of all) {
+      // Tournée supprimée entre-temps : la photo n'a plus de raison d'attendre.
+      if (!store.state.tournees.some((t) => t.id === p.tourneeId) && Date.now() - p.ts > 10 * 60e3) {
+        await photoStore('readwrite', (st) => st.delete(p.key));
+        continue;
+      }
+      try {
+        await sendPhoto(p.tourneeId, p.blob);
+        await photoStore('readwrite', (st) => st.delete(p.key));
+        log('info', 'photo envoyée', p.key);
+      } catch (e) {
+        log('warn', 'photo en attente', e.message);
+        break; // pas de réseau (ou tournée pas encore arrivée sur le serveur) : on retentera
+      }
+    }
+  } catch (e) { log('warn', 'file photos', e.message); }
+  finally { photoFlushing = false; await countPhotos(); }
+}
+setInterval(flushPhotos, 30e3);
+window.addEventListener('online', () => flushPhotos());
+setTimeout(flushPhotos, 3000);
 
-export const photoUrl = (file) => `${BASE}/api/photos/${file}?t=${encodeURIComponent(session?.token || '')}`;
+// Images protégées : chargées avec le jeton dans l'en-tête (jamais dans l'adresse, qui finit dans les logs),
+// puis servies à la page en URL locale (blob:). Gardées en mémoire pour ne pas les retélécharger.
+const blobCache = new Map();
+export function authedUrl(path) {
+  if (!blobCache.has(path)) {
+    const p = fetch(BASE + path, { headers: { Authorization: 'Bearer ' + (session?.token || '') } })
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then((b) => URL.createObjectURL(b));
+    p.catch(() => blobCache.delete(path)); // réessaiera plus tard
+    blobCache.set(path, p);
+  }
+  return blobCache.get(path);
+}
+export const photoUrl = (file) => authedUrl(`/api/photos/${encodeURIComponent(file)}`);
 export { LS };

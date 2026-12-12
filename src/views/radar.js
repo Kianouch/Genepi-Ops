@@ -1,14 +1,14 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { h, fill, sheet, toast, ago, hhmm, uid, chips } from '../ui.js';
-import { store, dispatch, nameOf, userOf, serverNow, req, BASE, session, LS } from '../api.js';
+import { store, dispatch, nameOf, userOf, serverNow, req, authedUrl, LS, pendingCount, pendingPhotos, flush, flushPhotos } from '../api.js';
 import { makeWarp, activePoints } from '../../shared/planwarp.js';
 import { addDays } from '../../shared/compute.js';
 import { log } from '../log.js';
 import { distM, parisNow } from '../../shared/compute.js';
 import { sharing, shareAllowed, getLastFix, currentPosition, startTracking } from '../native.js';
 
-let map, layer, plan = null, planEl, planNote, root, mapWrap, toggleBtn, mode = 'topo', wanted = LS.get('mapMode', 'plan'), listEl, rdvEl, shareBtn, statsEl;
+let map, layer, plan = null, planEl, planNote, syncEl, root, mapWrap, toggleBtn, mode = 'topo', wanted = LS.get('mapMode', 'plan'), listEl, rdvEl, shareBtn, statsEl;
 let statsDay = 0, statsData = null;
 const fmtDist = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
 
@@ -25,6 +25,7 @@ export function mount(el) {
   shareBtn = h('button', { class: 'btn small ghost', onclick: () => { sharing.on = !sharing.on; update(); toast(sharing.on ? 'Partage de position activé' : 'Partage coupé, tu es invisible 🥷'); } });
   el.append(
     mapWrap,
+    syncEl = h('div', { class: 'sync-line', onclick: () => { flush(); flushPhotos(); toast('Envoi en cours…'); } }),
     h('div', { class: 'row gap' },
       h('button', { class: 'btn big', onclick: openRdv }, '📍 RDV'),
       h('button', { class: 'btn big gold', onclick: momentEpique }, '⭐ Moment épique')),
@@ -45,6 +46,16 @@ export function mount(el) {
   startTracking();
   update();
 }
+
+function renderSync() {
+  if (!syncEl) return;
+  const n = pendingCount(), ph = pendingPhotos();
+  const wait = [n ? `${n} modif${n > 1 ? 's' : ''}` : '', ph ? `${ph} photo${ph > 1 ? 's' : ''}` : ''].filter(Boolean).join(' + ');
+  const last = store.lastSync ? ago(store.lastSync, Date.now()) : 'jamais';
+  syncEl.className = 'sync-line ' + (store.online ? (wait ? 'wait' : 'ok') : 'off');
+  syncEl.textContent = `${store.online ? '🟢' : '🔴'} Synchro ${last}${wait ? ` · ⏳ ${wait} en attente` : ' · tout est parti'}`;
+}
+setInterval(renderSync, 15e3);
 
 export function show() { setTimeout(() => { map?.invalidateSize(); plan?.map.invalidateSize(); }, 50); loadStats(); }
 
@@ -72,7 +83,7 @@ function initPlan(el) {
     update();
   };
   img.onerror = () => { log('warn', 'plan des pistes introuvable'); delete el.dataset.init; };
-  img.src = `${BASE}/api/plan.jpg?v=${store.settings.plan.v || 0}&t=${encodeURIComponent(session?.token || '')}`;
+  authedUrl(`/api/plan.jpg?v=${store.settings.plan.v || 0}`).then((u) => { img.src = u; }, () => img.onerror());
 }
 function setMode(m) {
   mode = m === 'plan' && plan ? 'plan' : 'topo';
@@ -188,6 +199,7 @@ export function update() {
     h('button', { class: 'btn small ghost', onclick: () => dispatch('rdv.del', { id: r.id }) }, '✕'))));
 
   renderStats();
+  renderSync();
   const why = shareAllowed(myFix);
   shareBtn.textContent = sharing.on ? `🟢 Position partagée${why ? ' (en pause : ' + why + ')' : ''} · couper` : '🔴 Partage coupé · réactiver';
 }

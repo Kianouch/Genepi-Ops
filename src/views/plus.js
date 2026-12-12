@@ -75,13 +75,13 @@ export function update() {
 export function openSOS() {
   sheet('🆘 Envoyer un SOS ?', (close) => h('div', {},
     h('p', {}, 'Ta position part tout de suite aux deux autres, avec une alerte. En cas de blessé : appelle le 112 d\'abord.'),
-    h('button', { class: 'btn danger huge', onclick: async () => {
+    holdButton('🆘 MAINTIENS 2 S POUR ENVOYER', 2000, async () => {
       const p = await currentPosition();
       const ts = serverNow();
       dispatch('sos.add', { id: 'sos-' + ts, user: store.me, ts, lat: p?.lat ?? null, lon: p?.lon ?? null });
       toast('SOS envoyé');
       close();
-    } }, 'ENVOYER LE SOS'),
+    }),
     h('a', { class: 'btn big', href: 'tel:112' }, '📞 Appeler le 112')), { danger: true });
 }
 
@@ -160,4 +160,31 @@ function planCalib(gps) {
         setTimeout(() => startPlanCalibration({ lat, lon, label: label.value.trim() }), 300);
       } }, 'Ensuite, toucher le plan'));
   });
+}
+
+// Bouton à maintenir appuyé (anti-SOS de poche) : la jauge se remplit, relâcher avant annule.
+function holdButton(label, ms, action) {
+  const fillEl = h('i', { class: 'hold-fill' });
+  const txt = h('span', {}, label);
+  const btn = h('button', { class: 'btn danger huge hold' }, fillEl, txt);
+  let timer = null, done = false;
+  const start = (e) => {
+    e.preventDefault();
+    if (done || timer) return;
+    btn.classList.add('holding');
+    fillEl.style.transitionDuration = ms + 'ms';
+    if (navigator.vibrate) navigator.vibrate(30);
+    timer = setTimeout(() => { timer = null; done = true; txt.textContent = 'ENVOYÉ'; if (navigator.vibrate) navigator.vibrate([80, 40, 80]); action(); }, ms);
+  };
+  const stop = () => {
+    if (!timer) return;
+    clearTimeout(timer); timer = null;
+    btn.classList.remove('holding');
+    fillEl.style.transitionDuration = '200ms';
+    toast('Maintiens le bouton 2 secondes');
+  };
+  btn.addEventListener('pointerdown', start);
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, stop);
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  return btn;
 }

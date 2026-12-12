@@ -58,7 +58,7 @@ export function update() {
     h('h3', {}, 'Les tournées'),
     tournees.length ? null : h('p', { class: 'muted' }, 'Aucune tournée. Inadmissible.'),
     ...tournees.map((t) => h('div', { class: 'item', onclick: () => details(t) },
-      h('div', { class: 'thumbs' }, ...(t.for || []).map((u) => t.photos?.[u] ? h('img', { src: photoUrl(t.photos[u]), loading: 'lazy' }) : h('span', { class: 'nophoto' }, '🥃'))),
+      h('div', { class: 'thumbs' }, ...(t.for || []).map((u) => t.photos?.[u] ? authImg(t.photos[u]) : h('span', { class: 'nophoto' }, '🥃'))),
       h('div', { class: 'grow' }, h('b', {}, `${kindOf(t).emoji} Tournée n°${t.num} · ${kindOf(t).label}`), h('small', {}, `${dayLabel(t.date)} ${hhmm(t.at || t.ts)} · ${t.payer ? 'payée par ' + nameOf(t.payer) : 'payeur ?'}${t.price ? ' · ' + euros(t.price) : ''}`))))
   );
 }
@@ -162,10 +162,16 @@ async function runCountdown(t) {
     stream?.getTracks().forEach((tr) => tr.stop());
     setTimeout(() => overlay.remove(), 1200);
     if (blob) {
-      try { await uploadPhoto(t.id, blob); } catch (e) { toast('Photo pas envoyée (réseau ?)'); log('error', 'upload photo', e); }
+      try { await uploadPhoto(t.id, blob); } catch (e) { toast('Photo gardée sur le téléphone, elle partira dès que le réseau revient'); log('warn', 'upload photo', e); }
     }
   };
   tick();
+}
+
+function authImg(file) {
+  const img = h('img', { alt: '' });
+  photoUrl(file).then((u) => { img.src = u; }, () => { img.replaceWith(h('span', { class: 'nophoto' }, '📷')); });
+  return img;
 }
 
 // ---------- Triptyque ----------
@@ -179,7 +185,7 @@ async function triptych(t) {
   c.width = S * who.length; c.height = S + band;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#10241a'; ctx.fillRect(0, 0, c.width, c.height);
-  const imgs = await Promise.all(who.map((u) => (t.photos?.[u] ? loadImg(photoUrl(t.photos[u])) : null)));
+  const imgs = await Promise.all(who.map((u) => (t.photos?.[u] ? photoUrl(t.photos[u]).then(loadImg, () => null) : null)));
   imgs.forEach((img, i) => {
     if (img) ctx.drawImage(img, i * S, 0, S, S);
     else { ctx.fillStyle = '#244'; ctx.fillRect(i * S, 0, S, S); ctx.font = '160px serif'; ctx.textAlign = 'center'; ctx.fillText('🥃', i * S + S / 2, S / 2 + 50); }

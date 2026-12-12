@@ -43,6 +43,13 @@ const TABS = [
   { id: 'plus', label: 'Plus', emoji: '⋯', view: plus }
 ];
 let current = localStorage.getItem('genepi.tab') || 'radar';
+// Mode plein soleil : fond clair très contrasté, gros textes et gros boutons (utilisables avec des gants).
+if (localStorage.getItem('genepi.sun') === '1') document.body.classList.add('sun');
+function toggleSun() {
+  const on = document.body.classList.toggle('sun');
+  localStorage.setItem('genepi.sun', on ? '1' : '0');
+  toast(on ? '☀️ Mode plein soleil' : '🌙 Mode normal');
+}
 const panes = {};
 
 function start() {
@@ -50,7 +57,9 @@ function start() {
   const status = h('span', { class: 'status' });
   const header = h('header', {},
     h('div', { class: 'title' }, '🥃 Génépi Ops', status),
-    h('button', { class: 'sos', onclick: () => plus.openSOS() }, 'SOS'));
+    h('div', { class: 'row', style: { gap: '8px' } },
+      h('button', { class: 'sun-btn', title: 'Mode plein soleil', onclick: toggleSun }, '☀️'),
+      h('button', { class: 'sos', onclick: () => plus.openSOS() }, 'SOS')));
   const main = h('main', {});
   const nav = h('nav', {}, ...TABS.map((t) => h('button', { 'data-tab': t.id, onclick: () => select(t.id) }, h('span', {}, t.emoji), h('small', {}, t.label))));
   app.replaceChildren(header, banner, main, nav);

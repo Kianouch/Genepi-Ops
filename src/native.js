@@ -1,5 +1,6 @@
 // Tout ce qui touche au téléphone : GPS, notifications, mises à jour, partage de fichiers.
-import { registerPlugin } from '@capacitor/core';
+import { registerPlugin, Capacitor } from '@capacitor/core';
+const isIOS = Capacitor.getPlatform() === 'ios';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
@@ -226,6 +227,17 @@ export async function checkUpdate({ silent = true } = {}) {
       const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
       if (!r.ok) throw new Error('GitHub ' + r.status);
       const rel = await r.json();
+      if (isIOS) { // iPhone (Sideloadly) : pas d'installation depuis l'appli, on prévient juste.
+        const ipa = (rel.assets || []).find((a) => a.name.endsWith('.ipa'));
+        if (ipa && newer(rel.tag_name, APP_VERSION)) {
+          sheet(`Nouvelle version ${rel.tag_name.replace(/^v/, '')} 🎉`, (close) => h('div', {},
+            h('p', {}, `Tu as la ${shortVersion(APP_VERSION)}. Sur iPhone, la mise à jour passe par Sideloadly : récupère le nouvel IPA sur un ordi et réinstalle-le par-dessus (tes données restent). Ça remet aussi les 7 jours à zéro.`),
+            h('button', { class: 'btn ghost', onclick: close }, 'OK')));
+          return true;
+        }
+        if (!silent) toast(`Tu es à jour (${shortVersion(APP_VERSION)}) 👌`);
+        return false;
+      }
       const apk = (rel.assets || []).find((a) => a.name.endsWith('.apk'));
       if (apk && newer(rel.tag_name, APP_VERSION)) {
         sheet(`Nouvelle version ${rel.tag_name.replace(/^v/, '')} 🎉`, (close) => h('div', {},

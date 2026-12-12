@@ -51,13 +51,26 @@ if [ ! -d "$DIR/.git" ]; then
   mkdir -p "$DIR"; chown "$APP_USER:$APP_USER" "$DIR"
   as_app git clone -q "$REPO" "$DIR"
 fi
-as_app git -C "$DIR" fetch -q origin
-if ! as_app git -C "$DIR" cat-file -e "origin/$BRANCH:package.json" 2>/dev/null; then
-  warn "Pas de code sur $BRANCH : je prends $DEV_BRANCH"
-  BRANCH="$DEV_BRANCH"
+as_app git -C "$DIR" fetch -q --tags --force origin
+PREV=$(git -C "$DIR" rev-parse -q --verify HEAD 2>/dev/null || true)
+if [ -n "${REF:-}" ]; then
+  # Retour arrière (genepi-rollback) : une version précise (tag v0.1.15) ou un commit.
+  git -C "$DIR" rev-parse -q --verify "$REF^{commit}" >/dev/null || die "Version inconnue : $REF (voir genepi-rollback --list)"
+  as_app git -C "$DIR" checkout -q --detach "$REF"
+else
+  if ! as_app git -C "$DIR" cat-file -e "origin/$BRANCH:package.json" 2>/dev/null; then
+    warn "Pas de code sur $BRANCH : je prends $DEV_BRANCH"
+    BRANCH="$DEV_BRANCH"
+  fi
+  as_app git -C "$DIR" checkout -q -B "$BRANCH" "origin/$BRANCH"
 fi
-as_app git -C "$DIR" checkout -q -B "$BRANCH" "origin/$BRANCH"
 git -C "$DIR" log --oneline -1
+# Historique des déploiements (pour genepi-rollback sans argument).
+mkdir -p /var/lib/genepi-ops
+NEW=$(git -C "$DIR" rev-parse HEAD)
+if [ "$NEW" != "${PREV:-}" ] && [ -n "${PREV:-}" ]; then
+  echo "$(date -Is) $PREV -> $NEW" >> /var/lib/genepi-ops/deploys.log
+fi
 
 say "Dépendances + web app"
 cd "$DIR"
@@ -143,6 +156,33 @@ cp "$DIR/deploy/install.sh" /tmp/genepi-install.sh && exec bash /tmp/genepi-inst
 UPD
 chmod +x /usr/local/bin/genepi-update
 
+cat > /usr/local/bin/genepi-rollback <<'RB'
+#!/usr/bin/env bash
+# Revient à une version précédente de Génépi Ops. Les données et la config ne bougent pas.
+#   genepi-rollback            -> la version déployée juste avant
+#   genepi-rollback v0.1.15    -> une version précise
+#   genepi-rollback --list     -> les versions disponibles
+# Pour revenir à la dernière version : genepi-update
+set -euo pipefail
+DIR="${DIR:-/opt/genepi-ops}"
+[ "$(id -u)" -eq 0 ] || { echo "Lance-moi avec sudo." >&2; exit 1; }
+sudo -u "${APP_USER:-genepi}" HOME="$DIR" git -C "$DIR" fetch -q --tags --force origin || true
+if [ "${1:-}" = "--list" ]; then
+  echo "Actuelle : $(git -C "$DIR" describe --tags --always 2>/dev/null)"
+  git -C "$DIR" tag --sort=-creatordate | head -15
+  exit 0
+fi
+TARGET="${1:-}"
+if [ -z "$TARGET" ]; then
+  TARGET=$(tail -1 /var/lib/genepi-ops/deploys.log 2>/dev/null | awk '{print $2}')
+  [ -n "$TARGET" ] || { echo "Pas d'historique de déploiement : précise une version (genepi-rollback --list)." >&2; exit 1; }
+fi
+echo "Retour à $(git -C "$DIR" describe --tags --always "$TARGET" 2>/dev/null || echo "$TARGET")…"
+cp "$DIR/deploy/install.sh" /tmp/genepi-install.sh
+REF="$TARGET" exec bash /tmp/genepi-install.sh
+RB
+chmod +x /usr/local/bin/genepi-rollback
+
 say "Test public"
 sleep 1
 if curl -fsS "https://$DOMAIN/api/version"; then echo; else
@@ -151,4 +191,4 @@ fi
 
 say "C'est prêt. Code d'invitation : $(grep -o '"inviteCode": *"[^"]*"' "$CONF" | cut -d'"' -f4)"
 echo "Web app (iPhone) : https://$DOMAIN  →  Safari > Partager > Sur l'écran d'accueil"
-echo "Logs serveur : journalctl -u genepi-ops -f   ·   Mise à jour : sudo genepi-update"
+echo "Logs serveur : journalctl -u genepi-ops -f   ·   Mise à jour : sudo genepi-update   ·   Retour arrière : sudo genepi-rollback"

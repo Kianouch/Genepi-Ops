@@ -65,13 +65,29 @@ try {
   for (const op of cfg.seed || []) apply(state, op);
 }
 let saveTimer = null;
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  const tmp = STATE_FILE + '.tmp';
+  const fd = fs.openSync(tmp, 'w');
+  fs.writeSync(fd, JSON.stringify({ state, positions, pushSubs, meta, recent }));
+  fs.fsyncSync(fd); fs.closeSync(fd); // vraiment sur le disque avant de remplacer l'ancien fichier
+  fs.renameSync(tmp, STATE_FILE);
+}
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const tmp = STATE_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ state, positions, pushSubs, meta, recent }));
-    fs.renameSync(tmp, STATE_FILE);
-  }, 500);
+  saveTimer = setTimeout(saveNow, 500);
+}
+// Arrêt propre (genepi-update, redémarrage, reboot) : on écrit ce qui est en attente avant de partir.
+let stopping = false;
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+  process.on(sig, () => {
+    if (stopping) return;
+    stopping = true;
+    console.log(new Date().toISOString(), `arrêt (${sig}) : sauvegarde…`);
+    try { if (saveTimer) saveNow(); } catch (e) { console.error('sauvegarde à l\'arrêt', e); }
+    try { if (typeof server !== 'undefined') server.close(); } catch {}
+    setTimeout(() => process.exit(0), 300).unref();
+  });
 }
 save();
 
@@ -437,19 +453,33 @@ const server = http.createServer(async (req, res) => {
 const wss = new WebSocketServer({ noServer: true });
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://x');
-  const me = url.pathname === '/ws' ? auth(req, url) : null;
-  if (!me) { socket.destroy(); return; }
+  if (url.pathname !== '/ws') { socket.destroy(); return; }
+  // Ancien mode (jeton dans l'adresse, gardé pour les vieilles versions) ou nouveau : premier message { type: 'auth', t }.
+  const legacy = url.searchParams.get('t') ? auth(req, url) : null;
+  if (url.searchParams.get('t') && !legacy) { socket.destroy(); return; }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    ws.user = me;
-    touch(me, req, url);
     ws.isAlive = true;
-    clients.add(ws);
+    const join = (me, v) => {
+      ws.user = me;
+      touch(me, req, v ? { searchParams: new URLSearchParams({ v }) } : url);
+      clients.add(ws);
+    };
+    if (legacy) join(legacy);
+    const timer = legacy ? null : setTimeout(() => ws.close(4001, 'auth'), 5000);
     ws.on('pong', () => (ws.isAlive = true));
     ws.on('message', (raw) => {
       let m; try { m = JSON.parse(raw); } catch { return; }
+      if (!ws.user) {
+        if (m.type !== 'auth') return;
+        const me = auth({ headers: { authorization: 'Bearer ' + String(m.t || '') } }, { searchParams: new URLSearchParams() });
+        if (!me) { ws.close(4001, 'auth'); return; }
+        clearTimeout(timer);
+        join(me, m.v);
+        return;
+      }
       if (m.type === 'time') ws.send(JSON.stringify({ type: 'time', t0: m.t0, ts: Date.now() }));
     });
-    ws.on('close', () => clients.delete(ws));
+    ws.on('close', () => { clearTimeout(timer); clients.delete(ws); });
   });
 });
 setInterval(() => {

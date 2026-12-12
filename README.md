@@ -87,7 +87,14 @@ Toujours visible : bouton **SOS** en haut, bandeaux rouges/jaunes pour un SOS ou
 
 Les mises à jour : l'appli interroge les Releases GitHub à chaque démarrage et propose la nouvelle version. On l'installe par-dessus, les données restent.
 
-**iPhone**
+**iPhone (appli native, via Sideloadly)**
+
+1. Télécharger le `genepi-ops-x.y.z.ipa` dans les [Releases](../../releases) (construit par GitHub Actions sur macOS, non signé).
+2. Sur un ordi (Windows ou Mac) : [Sideloadly](https://sideloadly.io), brancher l'iPhone, glisser l'IPA, se connecter avec un **identifiant Apple gratuit**.
+3. Sur l'iPhone : Réglages > Général > VPN et gestion de l'appareil > faire confiance au profil, puis activer le **mode développeur** si iOS le demande.
+4. Limites d'un compte Apple gratuit : l'appli **expire au bout de 7 jours** (réinstaller l'IPA remet le compteur à zéro, les données restent) et **pas de notifications push** du serveur (les notifs locales marchent).
+
+**iPhone (web app, en secours)**
 
 1. Ouvrir l'adresse du serveur dans **Safari**.
 2. Partager > **Sur l'écran d'accueil**.
@@ -141,7 +148,7 @@ Le script `deploy/install.sh` (relançable sans risque) :
 
 Variables possibles : `DOMAIN`, `BRANCH`, `DIR`, `PORT`, `CONFIG_SRC`.
 
-**Mise à jour** : `sudo genepi-update`. **Logs** : `journalctl -u genepi-ops -f`.
+**Mise à jour** : `sudo genepi-update`. **Retour arrière** : `sudo genepi-rollback` (version précédente), `sudo genepi-rollback v0.1.15` (version précise), `sudo genepi-rollback --list`. Les données et la config ne bougent pas ; `genepi-update` repasse sur la dernière version. **Logs** : `journalctl -u genepi-ops -f`.
 
 Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passent sans réglage. Une erreur **526** veut dire que le certificat d'origine n'est pas valide : voir `deploy/README-proxy.md`.
 
@@ -261,6 +268,16 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 ---
 
 ## Changelog
+
+### 0.1.17 — 12 décembre 2026
+- 🍏 **Version iPhone native** : nouveau build GitHub Actions sur macOS qui publie un **IPA non signé** dans la même release que l'APK, à installer avec Sideloadly. GPS en arrière-plan, caméra et notifs locales déclarés. Sur iPhone, l'appli prévient d'une nouvelle version (réinstallation via Sideloadly).
+- ☀️ **Mode plein soleil** (bouton ☀️ en haut) : fond blanc, texte noir, tout en grand, barre du bas et boutons utilisables avec des gants. Retenu d'un lancement à l'autre.
+- 🆘 **SOS à maintenir 2 secondes** : la jauge se remplit, relâcher avant annule. Fini les SOS de poche.
+- 📶 **Ligne de synchro sous le radar** : « Synchro il y a 2 min · ⏳ 3 modifs + 1 photo en attente ». Un tap relance l'envoi.
+- 📸 **Photos de tournée jamais perdues** : gardées sur le téléphone (IndexedDB) jusqu'à l'envoi réussi, même après des heures sans réseau ou un redémarrage de l'appli.
+- 🔒 **Jeton de connexion hors des adresses** : le temps réel s'authentifie par un premier message, et les photos et le plan se chargent avec le jeton dans l'en-tête. Il n'apparaît plus dans les logs d'Apache ni de Cloudflare. L'ancien mode reste accepté le temps que tout le monde mette à jour.
+- 🛑 **Arrêt propre du serveur** : à l'arrêt (mise à jour, redémarrage), l'état en attente est écrit et synchronisé sur le disque avant de partir.
+- ⏪ **`genepi-rollback`** : retour à la version précédente ou à une version précise, sans toucher aux données. `genepi-update` garde l'historique des déploiements.
 
 ### 0.1.16 — 12 décembre 2026
 - 🐛 Plan des pistes : la carte topo passait **par-dessus** le plan dès que ses tuiles chargeaient (couches Leaflet mal isolées). Maintenant c'est l'un **ou** l'autre, jamais les deux.

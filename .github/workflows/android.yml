@@ -85,9 +85,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ steps.v.outputs.name }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" out/*.apk --clobber
-          else
-            gh release create "$TAG" out/*.apk --target "$GITHUB_SHA" --title "Génépi Ops ${{ steps.v.outputs.name }}" \
-              --notes "APK Android. Télécharger, ouvrir, installer (autoriser les sources inconnues la première fois)."
-          fi
+          # L'IPA iPhone est construit en parallèle : on réessaie si l'autre build crée la release au même moment.
+          for i in 1 2 3 4 5 6; do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" out/*.apk --clobber && exit 0
+            else
+              gh release create "$TAG" out/*.apk --target "$GITHUB_SHA" --title "Génépi Ops ${{ steps.v.outputs.name }}" \
+                --notes "APK Android + IPA iPhone (à installer avec Sideloadly)." && exit 0
+            fi
+            sleep 20
+          done
+          exit 1
