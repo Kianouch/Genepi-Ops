@@ -31,7 +31,8 @@ const settings = {
   phones: cfg.phones || [{ label: 'Urgences', number: '112' }],
   places: cfg.places || ['Appart', 'Bas des pistes', 'Sommet Punta Bagna', 'Télésiège'],
   githubRepo: cfg.githubRepo || 'Kianouch/Genepi-Ops',
-  achievementNames: cfg.achievementNames || {} // renommages perso (id -> nom), hors dépôt
+  achievementNames: cfg.achievementNames || {}, // renommages perso (id -> nom), hors dépôt
+  admins: cfg.admins || [users[0]?.id] // seuls eux calibrent les bars
 };
 
 // ---------- État ----------
@@ -214,6 +215,7 @@ const server = http.createServer(async (req, res) => {
         const { ops = [] } = await json(req);
         for (const op of ops) {
           if (op.type === 'alert.add') continue; // réservé au serveur
+          if (op.type === 'venue.set' && !settings.admins.includes(me)) { log('calibrage refusé', me); continue; }
           commit(op, me);
         }
         return send(res, 200, { ok: true, seq: state.seq });

@@ -57,9 +57,10 @@ export function update() {
       h('h3', {}, '🍻 Bars (détection auto des tournées de bière)'),
       ...VENUES.map((v) => {
         const c = store.state.venues?.[v];
+        const admin = (store.settings.admins || []).includes(store.me);
         return h('div', { class: 'item' },
           h('div', { class: 'grow' }, h('b', {}, v), h('small', {}, c ? `calibré par ${nameOf(c.by)}` : 'pas encore calibré')),
-          h('button', { class: 'btn small', onclick: () => calibrate(v) }, `Je suis au ${v}`));
+          admin ? h('button', { class: 'btn small', onclick: () => calibrate(v) }, `Je suis au ${v}`) : null);
       }),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: sharing.on, onchange: (e) => { sharing.on = e.target.checked; } }), h('span', {}, 'Partager ma position sur le radar')),
       isNative ? h('button', { class: 'btn ghost small', onclick: changeServer }, `Serveur : ${BASE}`) : null,

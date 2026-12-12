@@ -167,6 +167,7 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `githubToken`, `githubRepo` | Envoi des logs en issues GitHub (token fine-grained, permission Issues en écriture) |
 | `seed[]` | Ops appliquées au premier démarrage (ex. dépenses déjà faites) |
 | `avalancheUrl`, `webcamUrl`, `pistesUrl` | Liens du bulletin |
+| `admins` | Ids des comptes qui peuvent calibrer les bars (par défaut : le premier de `users`) |
 | `achievementNames` | Renommages perso d'achievements (`{ "id": "Nom" }`), gardés hors du dépôt |
 | `comptesCsv` | Chemin du tableur des comptes tenu à jour (par défaut `data/comptes.csv`) |
 
@@ -236,6 +237,9 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 ---
 
 ## Changelog
+
+### 0.1.10 — 12 décembre 2026
+- **Calibrage des bars réservé à l'admin** : seuls les comptes listés dans `admins` (config serveur) voient les boutons « Je suis au … » et peuvent enregistrer l'emplacement des bars. Le serveur refuse les autres. La détection automatique du bar reste pour tout le monde.
 
 ### 0.1.9 — 11 décembre 2026
 - Noms d'achievements personnalisables depuis la config du serveur (`achievementNames`, id → nom), pour les private jokes qui n'ont rien à faire dans un dépôt public.
