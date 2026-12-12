@@ -262,6 +262,11 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 
 ## Changelog
 
+### 0.1.16 — 12 décembre 2026
+- 🐛 Plan des pistes : la carte topo passait **par-dessus** le plan dès que ses tuiles chargeaient (couches Leaflet mal isolées). Maintenant c'est l'un **ou** l'autre, jamais les deux.
+- ◎ **Bouton « me localiser »** sur le plan et sur la carte. Sur le plan, si tu es à plus de 3 km de la station, pas d'extrapolation fantaisiste : « Tu es hors du domaine, à X km ». Sur la carte, ça centre sur toi où que tu sois.
+- Les potes hors station ne sont plus dessinés n'importe où sur le plan : un bandeau « 🏙️ Hors station : … » les liste.
+
 ### 0.1.15 — 12 décembre 2026
 - ⛷️ **Plan des pistes sur le radar** : les potes s'affichent sur le vrai plan de la station, recalé sur le GPS. C'est la vue par défaut, et un bouton façon Google Maps bascule vers la carte topo (le choix est retenu).
 - Le plan est un panorama en perspective, pas une carte : le recalage passe par des points de contrôle (transformation affine + correction locale). Précision approximative au départ, de plus en plus juste à mesure qu'on cale des points.

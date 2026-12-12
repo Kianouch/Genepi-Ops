@@ -8,7 +8,7 @@ import { log } from '../log.js';
 import { distM, parisNow } from '../../shared/compute.js';
 import { sharing, shareAllowed, getLastFix, currentPosition, startTracking } from '../native.js';
 
-let map, layer, plan = null, planEl, root, mapWrap, toggleBtn, mode = 'topo', wanted = LS.get('mapMode', 'plan'), listEl, rdvEl, shareBtn, statsEl;
+let map, layer, plan = null, planEl, planNote, root, mapWrap, toggleBtn, mode = 'topo', wanted = LS.get('mapMode', 'plan'), listEl, rdvEl, shareBtn, statsEl;
 let statsDay = 0, statsData = null;
 const fmtDist = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
 
@@ -17,7 +17,9 @@ export function mount(el) {
   const mapEl = h('div', { class: 'map-layer' });
   planEl = h('div', { class: 'map-layer plan-layer' });
   toggleBtn = h('button', { class: 'map-toggle', onclick: () => { wanted = mode === 'plan' ? 'topo' : 'plan'; LS.set('mapMode', wanted); setMode(wanted); } });
-  mapWrap = h('div', { class: 'map' }, mapEl, planEl, toggleBtn);
+  const locBtn = h('button', { class: 'map-locate', title: 'Me localiser', onclick: locateMe }, '◎');
+  planNote = h('div', { class: 'plan-note' });
+  mapWrap = h('div', { class: 'map' }, mapEl, planEl, planNote, toggleBtn, locBtn);
   listEl = h('div', { class: 'list' });
   rdvEl = h('div');
   shareBtn = h('button', { class: 'btn small ghost', onclick: () => { sharing.on = !sharing.on; update(); toast(sharing.on ? 'Partage de position activé' : 'Partage coupé, tu es invisible 🥷'); } });
@@ -80,6 +82,27 @@ function setMode(m) {
   toggleBtn.textContent = mode === 'plan' ? '🗺️ Carte' : '⛷️ Plan';
   setTimeout(() => { map?.invalidateSize(); plan?.map.invalidateSize(); }, 30);
 }
+const PLAN_RADIUS = 3000; // au-delà de 3 km du point de calage le plus proche : hors du plan, on n'extrapole pas
+function planDist(lat, lon) {
+  const pts = activePoints(store.settings.plan?.seeds, store.state.planPoints);
+  return Math.min(...pts.map((p) => distM({ lat, lon }, p)));
+}
+const onPlan = (lat, lon) => planDist(lat, lon) <= PLAN_RADIUS;
+async function locateMe() {
+  let p = getLastFix() || store.positions[store.me];
+  if (!p || serverNow() - p.ts > 60e3) p = (await currentPosition()) || p;
+  if (!p) return toast('Pas de position GPS pour l\'instant');
+  if (mode === 'plan' && plan) {
+    if (!onPlan(p.lat, p.lon)) {
+      const d = planDist(p.lat, p.lon);
+      return toast(`Tu es hors du domaine, à ${fmtDist(d)} de la station. Passe sur la carte pour te voir.`, 4000);
+    }
+    const q = planWarp()(p.lat, p.lon);
+    plan.map.setView([-q.y, q.x], Math.max(plan.map.getZoom(), 0.5));
+  } else {
+    map.setView([p.lat, p.lon], Math.max(map.getZoom(), 15));
+  }
+}
 function planWarp() {
   const pts = activePoints(store.settings.plan?.seeds, store.state.planPoints);
   const key = JSON.stringify(pts);
@@ -110,17 +133,19 @@ function drawPlan(now, me, myFix) {
   if (!warp) return;
   const admin = (store.settings.admins || []).includes(me);
   if (admin) for (const p of planPoints()) L.circleMarker([-p.y, p.x], { radius: 5, color: '#ffd166', weight: 2, fillOpacity: 0.6 }).bindTooltip(p.label || 'calage').addTo(plan.layer);
+  const away = [];
   for (const u of store.users) {
     const p = u.id === me ? myFix : store.positions[u.id];
     if (!p) continue;
+    if (!onPlan(p.lat, p.lon)) { away.push(u); continue; }
     const q = warp(p.lat, p.lon);
     const old = now - p.ts > 15 * 60e3;
-    const out = q.x < 0 || q.y < 0 || q.x > plan.W || q.y > plan.H;
-    const x = Math.max(10, Math.min(plan.W - 10, q.x)), y = Math.max(10, Math.min(plan.H - 10, q.y));
-    L.marker([-y, x], {
-      icon: L.divIcon({ className: 'pin' + (u.id === me ? ' me' : '') + (old || out ? ' old' : ''), html: `<span>${u.emoji || '⛷️'}</span><b>${u.name}${out ? ' ↗' : ''}</b>`, iconSize: [60, 44], iconAnchor: [30, 40] })
+    L.marker([-q.y, q.x], {
+      icon: L.divIcon({ className: 'pin' + (u.id === me ? ' me' : '') + (old ? ' old' : ''), html: `<span>${u.emoji || '⛷️'}</span><b>${u.name}</b>`, iconSize: [60, 44], iconAnchor: [30, 40] })
     }).addTo(plan.layer);
   }
+  planNote.textContent = away.length ? `🏙️ Hors station : ${away.map((u) => u.emoji + ' ' + u.name).join(', ')}` : '';
+  planNote.style.display = away.length ? '' : 'none';
 }
 
 export function update() {
@@ -144,7 +169,7 @@ export function update() {
   drawPlan(now, me, myFix);
   if (plan) for (const a of [...store.state.sos, ...store.state.alerts].filter((x) => !x.ack && x.lat)) {
     const q = plan.warp?.(a.lat, a.lon);
-    if (q) L.circleMarker([-q.y, q.x], { radius: 18, color: '#d32f2f', weight: 4, fillOpacity: 0.2 }).addTo(plan.layer);
+    if (q && onPlan(a.lat, a.lon)) L.circleMarker([-q.y, q.x], { radius: 18, color: '#d32f2f', weight: 4, fillOpacity: 0.2 }).addTo(plan.layer);
   }
 
   listEl.replaceChildren(...store.users.map((u) => {
