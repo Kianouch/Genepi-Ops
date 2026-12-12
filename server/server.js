@@ -9,7 +9,7 @@ import { WebSocketServer } from 'ws';
 import * as webpush from 'web-push';
 import { emptyState, apply, NOTIFY_TYPES } from '../shared/reducer.js';
 import { parisNow, distM, toCSV, skiStats } from '../shared/compute.js';
-import { unlockedMap, ACHIEVEMENTS } from '../shared/achievements.js';
+import { unlockedMap, allAchievements } from '../shared/achievements.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -32,6 +32,7 @@ const settings = {
   places: cfg.places || ['Appart', 'Bas des pistes', 'Sommet Punta Bagna', 'Télésiège'],
   githubRepo: cfg.githubRepo || 'Kianouch/Genepi-Ops',
   achievementNames: cfg.achievementNames || {}, // renommages perso (id -> nom), hors dépôt
+  customAchievements: cfg.customAchievements || [], // achievements perso (règles), hors dépôt
   admins: cfg.admins || [users[0]?.id] // seuls eux calibrent les bars
 };
 
@@ -124,7 +125,7 @@ function commit(op, fromUser) {
 }
 
 // ---------- Achievements : push web (iPhone) à chaque déblocage ----------
-const achNow = () => Object.fromEntries(Object.entries(unlockedMap(state, users)).map(([u, set]) => [u, [...set]]));
+const achNow = () => Object.fromEntries(Object.entries(unlockedMap(state, users, settings.customAchievements)).map(([u, set]) => [u, [...set]]));
 if (!meta.ach) { meta.ach = achNow(); save(); }
 function checkAchievements() {
   const now = achNow();
@@ -132,7 +133,8 @@ function checkAchievements() {
     const before = new Set(meta.ach[u] || []);
     for (const id of ids) {
       if (before.has(id)) continue;
-      const a0 = ACHIEVEMENTS.find((x) => x.id === id);
+      const a0 = allAchievements(settings.customAchievements).find((x) => x.id === id);
+      if (!a0) continue;
       const a = { ...a0, name: settings.achievementNames[id] || a0.name };
       log('achievement', u, id);
       pushTo(null, { title: `${a.emoji} ${a.name} !`, body: `${nameOf(u)} débloque « ${a.name} » : ${a.desc.toLowerCase()}` });

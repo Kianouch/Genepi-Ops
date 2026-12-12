@@ -1,5 +1,4 @@
-// Achievements des tournées (shots, Fart, bières). Tous visibles, avec condition et progression :
-// aucune surprise. Calculés à partir de l'état, donc identiques sur tous les téléphones et le serveur.
+// Achievements des tournées (shots, Fart, bières), secrets côté appli tant que personne ne les a débloqués. Calculés à partir de l'état, donc identiques sur tous les téléphones et le serveur.
 import { parisNow } from './compute.js';
 
 const hourOf = (t) => parisNow(t.at || t.ts).h;
@@ -46,17 +45,62 @@ export const ACHIEVEMENTS = [
   { id: 'quarantedeux', emoji: '🌌', name: 'La réponse', desc: 'Boire à la tournée n°42', goal: 42, calc: (c) => (c.mine.some((t) => t.num === 42) ? 42 : Math.min(41, c.all.length)) }
 ];
 
-export function achievementsOf(state, users, u) {
+// ---------- Achievements perso, définis dans la config du serveur (jamais dans le dépôt) ----------
+// def = { id, emoji, name, desc, goal, rule } ; rule = {
+//   on: 'expense' | 'moment' | 'rdv' | 'sos' | 'tournee',
+//   who: champ qui désigne la personne (défaut : payer / user / by / user / drank),
+//   match: regex sur le libellé (label, place), insensible à la casse,
+//   cat, kind, venue, photo (true : avec photo de soi), minAmount,
+//   hours: [de, à] heure de Paris (gère minuit), dateMatch: regex sur AAAA-MM-JJ,
+//   agg: 'count' (défaut) | 'sum' (montant) | 'maxPerDay' | 'days' }
+const LISTS = { expense: 'expenses', moment: 'moments', rdv: 'rdvs', sos: 'sos', tournee: 'tournees' };
+const WHO = { expense: 'payer', moment: 'user', rdv: 'by', sos: 'user', tournee: 'drank' };
+const TEXT = { expense: 'label', rdv: 'place' };
+const tsOf = (x) => x.at || x.ts || 0;
+const dateOf = (x) => x.date || parisNow(tsOf(x)).date;
+const re = (src) => { try { return src ? new RegExp(src, 'i') : null; } catch { return /$^/; } };
+function ruleValue(state, r, u) {
+  const on = r.on || 'expense';
+  const who = r.who || WHO[on];
+  const m = re(r.match), dm = re(r.dateMatch);
+  const list = (state[LISTS[on]] || []).filter((x) => {
+    if (who === 'drank' ? !drank(x, u) : who === 'for' ? !(x.for || []).includes(u) : x[who] !== u) return false;
+    if (m && !m.test(String(x[r.field || TEXT[on]] || ''))) return false;
+    if (r.cat && x.cat !== r.cat) return false;
+    if (r.kind && (x.kind || 'genepi') !== r.kind) return false;
+    if (r.venue && x.venue !== r.venue) return false;
+    if (r.photo && !x.photos?.[u]) return false;
+    if (r.minAmount && !((x.amount ?? x.price ?? 0) >= r.minAmount)) return false;
+    if (dm && !dm.test(dateOf(x))) return false;
+    if (r.hours) {
+      const hh = parisNow(tsOf(x)).h, [a, b] = r.hours;
+      if (a <= b ? !(hh >= a && hh < b) : !(hh >= a || hh < b)) return false;
+    }
+    return true;
+  });
+  if (r.agg === 'sum') return list.reduce((s, x) => s + (x.amount ?? x.price ?? 0), 0);
+  if (r.agg === 'maxPerDay') return maxPerKey(list, dateOf);
+  if (r.agg === 'days') return new Set(list.map(dateOf)).size;
+  return list.length;
+}
+const customDefs = (custom) => (Array.isArray(custom) ? custom : [])
+  .filter((d) => d && d.id && d.rule)
+  .map((d) => ({ emoji: '🏅', name: d.id, desc: '', goal: 1, ...d, custom: true }));
+
+export function allAchievements(custom) { return [...ACHIEVEMENTS, ...customDefs(custom)]; }
+
+export function achievementsOf(state, users, u, custom) {
   const all = state.tournees || [];
   const ctx = { all, users, mine: all.filter((t) => drank(t, u)), paid: all.filter((t) => t.payer === u) };
   ctx.shots = ctx.mine.reduce((s, t) => s + shotsOf(t, u), 0);
-  return ACHIEVEMENTS.map((a) => {
-    const progress = Math.min(a.goal, a.calc(ctx, u) || 0);
+  return allAchievements(custom).map((a) => {
+    const raw = a.custom ? ruleValue(state, a.rule, u) : a.calc(ctx, u);
+    const progress = Math.min(a.goal, raw || 0);
     return { ...a, progress, done: progress >= a.goal };
   });
 }
 
 // { user: Set(ids débloqués) }
-export function unlockedMap(state, users) {
-  return Object.fromEntries(users.map((x) => [x.id, new Set(achievementsOf(state, users, x.id).filter((a) => a.done).map((a) => a.id))]));
+export function unlockedMap(state, users, custom) {
+  return Object.fromEntries(users.map((x) => [x.id, new Set(achievementsOf(state, users, x.id, custom).filter((a) => a.done).map((a) => a.id))]));
 }

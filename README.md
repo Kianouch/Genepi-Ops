@@ -169,7 +169,29 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `avalancheUrl`, `webcamUrl`, `pistesUrl` | Liens du bulletin |
 | `admins` | Ids des comptes qui peuvent calibrer les bars (par défaut : le premier de `users`) |
 | `achievementNames` | Renommages perso d'achievements (`{ "id": "Nom" }`), gardés hors du dépôt |
+| `customAchievements` | Achievements perso à base de règles, gardés hors du dépôt (voir ci-dessous) |
 | `comptesCsv` | Chemin du tableur des comptes tenu à jour (par défaut `data/comptes.csv`) |
+
+### Achievements perso (`customAchievements`)
+
+Les private jokes n'ont rien à faire dans un dépôt public : on les décrit dans la config du serveur, qui ne les envoie qu'aux téléphones connectés. Ils restent secrets (❓) comme les autres jusqu'au premier déblocage, avec animation et notif.
+
+```json
+"customAchievements": [
+  { "id": "exemple", "emoji": "🧦", "name": "Chaussette perdue", "desc": "Acheter des chaussettes sur place", "goal": 1,
+    "rule": { "on": "expense", "match": "chaussette" } }
+]
+```
+
+| Clé de `rule` | Effet |
+|---|---|
+| `on` | `expense`, `moment`, `rdv`, `sos` ou `tournee` |
+| `who` | Champ qui désigne la personne (défaut : `payer`, `user`, `by`, `user`, et pour les tournées « a bu »). `for` = fait partie des bénéficiaires |
+| `match`, `field` | Regex (insensible à la casse) sur le libellé de la dépense ou le lieu du RDV, ou sur un autre champ |
+| `cat`, `kind`, `venue`, `photo`, `minAmount` | Filtres : catégorie, type de tournée, bar, avec photo de soi, montant minimum |
+| `hours` | `[de, à]` en heure de Paris, passe minuit si `de > à` |
+| `dateMatch` | Regex sur la date `AAAA-MM-JJ` |
+| `agg` | `count` (défaut), `sum` (montant), `maxPerDay`, `days` (jours distincts) |
 
 Changer le `code` d'un pote déconnecte l'appareil qui l'utilisait. Après une modification : `systemctl restart genepi-ops`.
 
@@ -237,6 +259,10 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 ---
 
 ## Changelog
+
+### 0.1.12 — 12 décembre 2026
+- 🤫 **Achievements perso** définis dans la config du serveur (`customAchievements`) : des règles simples sur les dépenses, les Moments épiques, les RDV, les SOS et les tournées. Ils ne sont jamais dans le dépôt, et ne partent qu'aux téléphones connectés.
+- Secrets comme les autres jusqu'au premier déblocage, avec animation, notif et push web.
 
 ### 0.1.11 — 12 décembre 2026
 - 🔒 Anti-bourrin : 3 codes faux et c'est **15 minutes de blocage** pour l'adresse IP (vraie IP via Cloudflare). Le compteur d'essais restants s'affiche à l'écran de connexion.

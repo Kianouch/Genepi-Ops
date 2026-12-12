@@ -1,7 +1,7 @@
 // Déblocage d'achievements : mini animation + notif, pour soi comme pour les potes.
 import { h } from './ui.js';
 import { store, nameOf, LS } from './api.js';
-import { unlockedMap, ACHIEVEMENTS } from '../shared/achievements.js';
+import { unlockedMap, allAchievements } from '../shared/achievements.js';
 import { notify } from './native.js';
 
 let known = LS.get('ach', null); // { user: [ids] }
@@ -10,7 +10,7 @@ let playing = false;
 
 export function watchAchievements() {
   if (!store.users.length) return;
-  const now = unlockedMap(store.state, store.users);
+  const now = unlockedMap(store.state, store.users, store.settings?.customAchievements);
   if (!known) { // premier lancement : on mémorise sans fêter l'historique
     known = Object.fromEntries(Object.entries(now).map(([u, s]) => [u, [...s]]));
     LS.set('ach', known);
@@ -21,7 +21,8 @@ export function watchAchievements() {
     const before = new Set(known[u] || []);
     for (const id of set) {
       if (before.has(id)) continue;
-      const a0 = ACHIEVEMENTS.find((x) => x.id === id);
+      const a0 = allAchievements(store.settings?.customAchievements).find((x) => x.id === id);
+      if (!a0) continue;
       const a = { ...a0, name: store.settings.achievementNames?.[id] || a0.name };
       queue.push({ u, a });
       const who = u === store.me ? 'Tu débloques' : `${nameOf(u)} débloque`;
