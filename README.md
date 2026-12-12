@@ -273,14 +273,16 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 
 ## Changelog
 
-### 0.1.18 — 12 décembre 2026
+Heures en heure de Paris (heure de publication de la version).
+
+### 0.1.18 — 12 décembre 2026 à 20 h 23
 - 🍏📲 **iPhone en duo natif + web app** sur le même compte : l'appli native s'occupe du GPS en arrière-plan, la web app de l'écran d'accueil reçoit les push.
   - La web app coupe son GPS quand l'appli native du même compte a donné signe de vie depuis moins de 36 h (« 📱 Ta position vient de ton appli iPhone »).
   - Pas de notifs en double : quand la web app iPhone est abonnée aux push, l'appli native ne déclenche plus de notifs locales (bandeau dans l'appli seulement), et la notif de 8 h passe par le serveur. Côté web app, plus de notif locale en plus du push.
   - Sur iPhone, la web app guide l'**ajout à l'écran d'accueil** puis l'**activation des notifs** (rappel le lendemain si « Plus tard »).
 - Le serveur reconnaît la plateforme réelle de chaque appli (android, ios, web) dans l'écran Admin.
 
-### 0.1.17 — 12 décembre 2026
+### 0.1.17 — 12 décembre 2026 à 20 h 13
 - 🍏 **Version iPhone native** : nouveau build GitHub Actions sur macOS qui publie un **IPA non signé** dans la même release que l'APK, à installer avec Sideloadly. GPS en arrière-plan, caméra et notifs locales déclarés. Sur iPhone, l'appli prévient d'une nouvelle version (réinstallation via Sideloadly).
 - ☀️ **Mode plein soleil** (bouton ☀️ en haut) : fond blanc, texte noir, tout en grand, barre du bas et boutons utilisables avec des gants. Retenu d'un lancement à l'autre.
 - 🆘 **SOS à maintenir 2 secondes** : la jauge se remplit, relâcher avant annule. Fini les SOS de poche.
@@ -290,23 +292,23 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 - 🛑 **Arrêt propre du serveur** : à l'arrêt (mise à jour, redémarrage), l'état en attente est écrit et synchronisé sur le disque avant de partir.
 - ⏪ **`genepi-rollback`** : retour à la version précédente ou à une version précise, sans toucher aux données. `genepi-update` garde l'historique des déploiements.
 
-### 0.1.16 — 12 décembre 2026
+### 0.1.16 — 12 décembre 2026 à 15 h 42
 - 🐛 Plan des pistes : la carte topo passait **par-dessus** le plan dès que ses tuiles chargeaient (couches Leaflet mal isolées). Maintenant c'est l'un **ou** l'autre, jamais les deux.
 - ◎ **Bouton « me localiser »** sur le plan et sur la carte. Sur le plan, si tu es à plus de 3 km de la station, pas d'extrapolation fantaisiste : « Tu es hors du domaine, à X km ». Sur la carte, ça centre sur toi où que tu sois.
 - Les potes hors station ne sont plus dessinés n'importe où sur le plan : un bandeau « 🏙️ Hors station : … » les liste.
 
-### 0.1.15 — 12 décembre 2026
+### 0.1.15 — 12 décembre 2026 à 15 h 30
 - ⛷️ **Plan des pistes sur le radar** : les potes s'affichent sur le vrai plan de la station, recalé sur le GPS. C'est la vue par défaut, et un bouton façon Google Maps bascule vers la carte topo (le choix est retenu).
 - Le plan est un panorama en perspective, pas une carte : le recalage passe par des points de contrôle (transformation affine + correction locale). Précision approximative au départ, de plus en plus juste à mesure qu'on cale des points.
 - **Calage réservé à l'admin** (Plus › Réglages) : « 📍 Je suis ici » (GPS, sur place) ou « ⌨️ Coordonnées » (collées depuis Google Maps, faisable depuis le canapé), puis on touche l'endroit sur le plan. Points listés et supprimables, refusés côté serveur pour les autres.
 - Image servie par le serveur derrière la connexion, jamais dans le dépôt.
 
-### 0.1.14 — 12 décembre 2026
+### 0.1.14 — 12 décembre 2026 à 15 h 17
 - 📦 **Mise à jour intégrée sur Android** : plus de détour par le navigateur. L'APK se télécharge dans l'appli avec une barre de progression (%, Mo), puis l'installeur Android s'ouvre directement. Au premier coup, Android demande d'autoriser Génépi Ops à installer des applis : l'appli ouvre le bon réglage et reprend toute seule au retour.
 - Téléchargement annulable (« Plus tard »), bouton « Réessayer » en cas d'échec, vérification que le fichier est complet.
 - ⚠️ Le passage à la 0.1.14 se fait encore à l'ancienne (téléchargement navigateur), puisque l'appli installée n'a pas encore ce code. Ensuite, c'est intégré.
 
-### 0.1.13 — 12 décembre 2026
+### 0.1.13 — 12 décembre 2026 à 14 h 55
 - 🛠️ **Écran Admin** (Plus › Réglages), visible et autorisé côté serveur pour les seuls `admins` :
   - journal des actions (dépenses, tournées, RDV, SOS, calibrages…), des connexions réussies, des codes faux et des refus, filtrable par type et par personne ;
   - état de chaque téléphone : dernière activité, version de l'appli, appareil, IP, dernière position, temps réel connecté, notifs push ;
@@ -315,55 +317,55 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 - Le journal est gardé sur le serveur dans `data/audit.log` (5 000 dernières lignes).
 - Les achievements sont maintenant vérifiés côté serveur après chaque action, pas seulement après les tournées : les achievements perso déclenchent aussi leur push.
 
-### 0.1.12 — 12 décembre 2026
+### 0.1.12 — 12 décembre 2026 à 13 h 34
 - 🤫 **Achievements perso** définis dans la config du serveur (`customAchievements`) : des règles simples sur les dépenses, les Moments épiques, les RDV, les SOS et les tournées. Ils ne sont jamais dans le dépôt, et ne partent qu'aux téléphones connectés.
 - Secrets comme les autres jusqu'au premier déblocage, avec animation, notif et push web.
 
-### 0.1.11 — 12 décembre 2026
+### 0.1.11 — 12 décembre 2026 à 13 h 29
 - 🔒 Anti-bourrin : 3 codes faux et c'est **15 minutes de blocage** pour l'adresse IP (vraie IP via Cloudflare). Le compteur d'essais restants s'affiche à l'écran de connexion.
 - Filet global : au-delà de 20 codes faux en 15 min toutes IP confondues, plus aucune nouvelle connexion pendant 15 min. Les téléphones déjà connectés continuent comme si de rien n'était.
 - Les rafales d'essais en parallèle sont aussi bloquées.
 
-### 0.1.10 — 12 décembre 2026
+### 0.1.10 — 12 décembre 2026 à 12 h 54
 - **Calibrage des bars réservé à l'admin** : seuls les comptes listés dans `admins` (config serveur) voient les boutons « Je suis au … » et peuvent enregistrer l'emplacement des bars. Le serveur refuse les autres. La détection automatique du bar reste pour tout le monde.
 
-### 0.1.9 — 11 décembre 2026
+### 0.1.9 — 11 décembre 2026 à 21 h 44
 - Noms d'achievements personnalisables depuis la config du serveur (`achievementNames`, id → nom), pour les private jokes qui n'ont rien à faire dans un dépôt public.
 
-### 0.1.8 — 11 décembre 2026
+### 0.1.8 — 11 décembre 2026 à 21 h 43
 - Les achievements sont **secrets** : on ne voit que ceux que quelqu'un a déjà débloqués. Les autres s'affichent en ❓, sans nom, sans condition et sans progression. Seul le compteur global reste visible.
 
-### 0.1.7 — 11 décembre 2026
+### 0.1.7 — 11 décembre 2026 à 20 h 40
 - **Achievements** sur les tournées de shots, de Fart et de bière. Au déblocage : mini-animation (confettis, carte qui rebondit, vibration) et notif à toute la bande, y compris en push web sur iPhone.
 
-### 0.1.6 — 11 décembre 2026
+### 0.1.6 — 11 décembre 2026 à 20 h 33
 - **Tournée de bière : lieu détecté par GPS.** Au lancement, l'appli prend la position et choisit le bar calibré le plus proche (à moins de 80 m). Si la position est inconnue, si on est trop loin ou entre les deux bars, on choisit à la main.
 - **Calibrage des bars** dans Plus > Réglages : un bouton « Je suis au Fart » et un « Je suis au Celtic » enregistrent la position actuelle, partagée avec toute la bande.
 
-### 0.1.5 — 11 décembre 2026
+### 0.1.5 — 11 décembre 2026 à 20 h 32
 - **Tournée de bière** (🍻) avec le choix du lieu : au Fart ou au Celtic. Les tarifs viendront sur place.
 - **Classement du jour** (onglet Radar) : stats de ski « gros grain » calculées par le serveur à partir des points du radar, sans GPS en plus ni appli tierce. Pour chacun : km (remontées comprises), dénivelé descendu, altitude max et temps sur le domaine, avec les titres 👑 Roi du dénivelé, 🚀 Bouffeur de km et 🦅 Le plus haut. On peut voir aujourd'hui, hier et avant-hier. Les journées passées sont archivées, puisque les positions sont effacées au bout de 48 h.
 - API : `/api/stats?date=AAAA-MM-JJ`.
 
-### 0.1.4 — 11 décembre 2026
+### 0.1.4 — 11 décembre 2026 à 20 h 29
 - La tournée « Fat au Fat » devient **tournée de Fart** (🍺).
 
-### 0.1.3 — 11 décembre 2026
+### 0.1.3 — 11 décembre 2026 à 20 h 25
 - **Tournée de Fart** : au lancement d'une tournée, on choisit entre 🥃 Génépi et 🍺 Fart. Le type apparaît dans la liste, le compte à rebours, la notif, le triptyque et les comptes. Pas de tarif pour l'instant.
 - « Resto » retiré des lieux de RDV proposés par défaut.
 
-### 0.1.2 — 11 décembre 2026
+### 0.1.2 — 11 décembre 2026 à 20 h 10
 - **Tableur des comptes sur le serveur** : `data/comptes.csv` est réécrit à chaque dépense ou tournée (UTF-8 avec BOM, séparateur `;`, s'ouvre directement dans Excel ou LibreOffice). Il contient les dépenses, les soldes, qui rembourse qui et le compteur de Génépi. L'emplacement se règle avec `comptesCsv` dans la config.
 - Téléchargement direct pour les connectés : `/api/comptes.csv`.
 - L'export CSV de l'appli contient aussi les remboursements et le compteur de Génépi.
 
-### 0.1.1 — 11 décembre 2026
+### 0.1.1 — 11 décembre 2026 à 19 h 11
 - Un **code perso** par pote : on ne peut plus se connecter sous le nom d'un autre. La session est liée au code, et changer un code déconnecte l'appareil.
 - Les codes ne sont plus jamais renvoyés aux téléphones. Une seconde d'attente après un code faux.
 - Script serveur `deploy/install.sh` dans le dépôt : vhost Apache ajouté sans toucher aux autres sites (configtest avant et après, avec retour arrière), certificat Let's Encrypt, commande `genepi-update`.
 - CI : clone manuel pour le dépôt en SHA-256.
 
-### 0.1.0 — 11 décembre 2026
+### 0.1.0 — 11 décembre 2026 à 18 h 06
 - Première version, avec toutes les fonctions du cahier des charges 0.1 : radar + RDV + alerte d'immobilité, comptes au prorata avec jauges et export, compteur de Génépi et badges, tournée de shots synchronisée avec triptyque, bulletin du matin, moments épiques, SOS et checklist hors-piste.
 - Fonctionnement hors ligne avec file d'attente.
 - Check de mise à jour au démarrage, envoi des logs vers GitHub.
