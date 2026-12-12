@@ -214,7 +214,7 @@ Android : `npm run sync` puis ouvrir `android/` dans Android Studio. Capacitor 9
 
 ## Vie privée et sécurité
 
-- Appli réservée à la bande : connexion par **code perso**, comparé en temps constant, avec une seconde d'attente après un échec. Les codes ne sont jamais renvoyés aux téléphones.
+- Appli réservée à la bande : connexion par **code perso**, comparé en temps constant. **3 codes faux = 15 min de blocage** pour l'adresse IP (plus un filet global si ça tambourine de partout) ; les téléphones déjà connectés ne sont jamais bloqués. Les codes ne sont jamais renvoyés aux téléphones.
 - Positions effacées après 48 h. Partage coupé hors heures de ski, à l'appart, ou à la main.
 - Photos servies uniquement aux connectés.
 - HTTPS de bout en bout (Cloudflare + certificat d'origine).
@@ -237,6 +237,11 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 ---
 
 ## Changelog
+
+### 0.1.11 — 12 décembre 2026
+- 🔒 Anti-bourrin : 3 codes faux et c'est **15 minutes de blocage** pour l'adresse IP (vraie IP via Cloudflare). Le compteur d'essais restants s'affiche à l'écran de connexion.
+- Filet global : au-delà de 20 codes faux en 15 min toutes IP confondues, plus aucune nouvelle connexion pendant 15 min. Les téléphones déjà connectés continuent comme si de rien n'était.
+- Les rafales d'essais en parallèle sont aussi bloquées.
 
 ### 0.1.10 — 12 décembre 2026
 - **Calibrage des bars réservé à l'admin** : seuls les comptes listés dans `admins` (config serveur) voient les boutons « Je suis au … » et peuvent enregistrer l'emplacement des bars. Le serveur refuse les autres. La détection automatique du bar reste pour tout le monde.

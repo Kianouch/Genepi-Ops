@@ -186,6 +186,39 @@ function publicState() {
   return rest;
 }
 
+// ---------- Anti-bruteforce : 3 codes faux => 15 min de blocage par IP ----------
+const MAX_FAILS = Number(process.env.LOGIN_MAX_FAILS || 3);
+const LOCK_MS = Number(process.env.LOGIN_LOCK_MS || 15 * 60000);
+const GLOBAL_MAX = 20; // filet global : au-delà, plus aucun login pendant LOCK_MS (les téléphones déjà connectés ne sont pas touchés)
+const fails = new Map(); // ip -> { n, until }
+let globalFails = [];
+let globalUntil = 0;
+function clientIp(req) {
+  const h = req.headers;
+  const xff = String(h['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return String(h['cf-connecting-ip'] || xff[0] || req.socket.remoteAddress || '?');
+}
+function lockedFor(ip) {
+  const now = Date.now();
+  if (globalUntil > now) return globalUntil - now;
+  const f = fails.get(ip);
+  return f && f.until > now ? f.until - now : 0;
+}
+function loginFailed(ip) {
+  const now = Date.now();
+  globalFails = globalFails.filter((t) => now - t < LOCK_MS);
+  globalFails.push(now);
+  if (globalFails.length >= GLOBAL_MAX) { globalUntil = now + LOCK_MS; log('login : blocage global'); }
+  const f = fails.get(ip) || { n: 0, until: 0, last: 0 };
+  if ((f.until && f.until <= now) || now - f.last > LOCK_MS) { f.n = 0; f.until = 0; }
+  f.n += 1;
+  f.last = now;
+  if (f.n >= MAX_FAILS) { f.until = now + LOCK_MS; f.n = 0; }
+  fails.set(ip, f);
+  return f.until > now ? 0 : MAX_FAILS - f.n;
+}
+setInterval(() => { const now = Date.now(); for (const [ip, f] of fails) if (f.until <= now && now - f.last > LOCK_MS) fails.delete(ip); }, 3600000).unref();
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
@@ -194,12 +227,22 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/version') return send(res, 200, { version: VERSION });
     if (p === '/api/config') return send(res, 200, { users: users.map(({ id, name, emoji }) => ({ id, name, emoji })), version: VERSION });
     if (p === '/api/login' && req.method === 'POST') {
-      const { code, user } = await json(req);
-      if (!users.find((u) => u.id === user) || !sameText(code, codeOf(user))) {
-        log('login refusé', user);
-        await new Promise((r) => setTimeout(r, 1000)); // freine les essais en rafale
-        return send(res, 403, { error: 'Code faux. Pas de Génépi pour toi.' });
+      const ip = clientIp(req);
+      const wait = lockedFor(ip);
+      if (wait) {
+        log('login bloqué', ip);
+        return send(res, 429, { error: `Trop de codes faux. Réessaie dans ${Math.ceil(wait / 60000)} min.` });
       }
+      const { code, user } = await json(req);
+      if (lockedFor(ip)) return send(res, 429, { error: 'Trop de codes faux. Réessaie plus tard.' }); // rafale parallèle
+      if (!users.find((u) => u.id === user) || !sameText(code, codeOf(user))) {
+        const left = loginFailed(ip);
+        log('login refusé', user, ip);
+        await new Promise((r) => setTimeout(r, 1000)); // freine les essais en rafale
+        if (!left) return send(res, 429, { error: `Trop de codes faux. Bloqué ${LOCK_MS / 60000} min.` });
+        return send(res, 403, { error: `Code faux. Pas de Génépi pour toi. (${left} essai${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''})` });
+      }
+      fails.delete(ip);
       log('login', user);
       return send(res, 200, { token: sign(user), user });
     }
