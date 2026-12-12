@@ -8,6 +8,7 @@ import { momentEpique } from './radar.js';
 import { VENUES } from './genepi.js';
 import { uid } from '../ui.js';
 import { openAdmin, isAdmin } from './admin.js';
+import { startPlanCalibration, planPoints } from './radar.js';
 
 let root, goRadar;
 export function mount(el, { onShowOnMap }) { root = el; goRadar = onShowOnMap; update(); }
@@ -56,6 +57,7 @@ export function update() {
       h('button', { class: 'btn', onclick: sendLogs }, `🐞 Envoyer les logs${errorCount() ? ` (${errorCount()} erreurs)` : ''}`),
       !isNative ? h('button', { class: 'btn', onclick: enableWebPush }, LS.get('webpush', false) ? '🔔 Notifications actives (réactiver)' : '🔔 Activer les notifications') : null,
       isAdmin() ? h('button', { class: 'btn gold', onclick: openAdmin }, '🛠️ Admin') : null,
+      isAdmin() && store.settings.plan?.available ? planCard() : null,
       h('h3', {}, '🍻 Bars (détection auto des tournées de bière)'),
       ...VENUES.map((v) => {
         const c = store.state.venues?.[v];
@@ -114,4 +116,48 @@ async function calibrate(v) {
   if (p.acc > 60) toast(`Précision moyenne (${Math.round(p.acc)} m), mais j'enregistre`);
   dispatch('venue.set', { name: v, lat: p.lat, lon: p.lon, by: store.me, ts: serverNow() });
   toast(`📍 ${v} enregistré ici`);
+}
+
+// ---------- Calage du plan des pistes (admin) ----------
+function planCard() {
+  const pts = planPoints();
+  return h('div', {},
+    h('h3', {}, '⛷️ Calage du plan des pistes'),
+    h('small', { class: 'muted' }, pts.length >= 3
+      ? `${pts.length} points calés. Plus il y en a, partout sur le domaine, plus c'est juste.`
+      : `${pts.length}/3 points calés : en attendant, le plan utilise des repères approximatifs. Cale au moins 3 points éloignés (bas de la télécabine, Plateau d'Arrondaz, Punta Bagna, Roc d'Arrondaz, Pas du Roc, Lavoir…).`),
+    ...pts.map((p) => h('div', { class: 'item' },
+      h('div', { class: 'grow' }, h('b', {}, p.label || 'Point'), h('small', {}, `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} → pixel ${p.x}, ${p.y}`)),
+      h('button', { class: 'btn small ghost', onclick: () => dispatch('plan.del', { id: p.id }) }, '✕'))),
+    h('div', { class: 'row gap' },
+      h('button', { class: 'btn small', onclick: () => planCalib(true) }, '📍 Je suis ici'),
+      h('button', { class: 'btn small', onclick: () => planCalib(false) }, '⌨️ Coordonnées')));
+}
+function planCalib(gps) {
+  sheet(gps ? '📍 Caler le plan sur ma position' : '⌨️ Caler un point connu', (close) => {
+    const label = h('input', { placeholder: 'Nom du point (ex. arrivée télécabine)' });
+    const coords = gps ? null : h('input', { placeholder: 'Coordonnées, ex. 45.15734, 6.66012 (copiées de Google Maps)' });
+    return h('div', {},
+      h('p', {}, gps
+        ? 'Ta position GPS va être prise, puis tu touches sur le plan l\'endroit exact où tu es.'
+        : 'Dans Google Maps, appui long sur l\'endroit : copie les coordonnées et colle-les ici. Ensuite tu touches ce même endroit sur le plan.'),
+      label, coords,
+      h('button', { class: 'btn big', onclick: async () => {
+        let lat, lon;
+        if (gps) {
+          const p = await currentPosition();
+          if (!p) return toast('Pas de position GPS');
+          if (p.acc && p.acc > 50) toast(`GPS imprécis (±${Math.round(p.acc)} m), patiente un peu si tu peux`);
+          ({ lat, lon } = p);
+        } else {
+          const m = coords.value.match(/(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)/);
+          if (!m) return toast('Format attendu : 45.15734, 6.66012');
+          lat = Number(m[1].replace(',', '.')); lon = Number(m[2].replace(',', '.'));
+          if (!(lat > 44 && lat < 47 && lon > 5 && lon < 8)) return toast('Coordonnées hors des Alpes ?');
+        }
+        close();
+        goRadar(lat, lon);
+        setTimeout(() => startPlanCalibration({ lat, lon, label: label.value.trim() }), 300);
+      } }, 'Ensuite, toucher le plan'));
+  });
 }

@@ -109,3 +109,11 @@ pre.notes { white-space: pre-wrap; background: #0b1a12; padding: 10px; border-ra
 .admin .log-login b { color: #ffd166; }
 .admin .log-admin b { color: #ff6b6b; }
 .admin .chips { margin: 6px 0; }
+/* Plan des pistes / carte */
+.map { position: relative; }
+.map-layer { position: absolute; inset: 0; }
+.map .plan-layer { visibility: hidden; background: #cfe3f5; }
+.map.show-plan .plan-layer { visibility: visible; z-index: 2; }
+.map-toggle { position: absolute; left: 10px; bottom: 10px; z-index: 1000; background: #fff; color: #123; border: 0; border-radius: 10px; padding: 8px 12px; font: inherit; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.map.calibrating { outline: 4px dashed var(--gold); }
+.map.show-plan > .map-layer:not(.plan-layer) .leaflet-control-container { display: none; }

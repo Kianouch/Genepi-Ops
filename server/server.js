@@ -33,11 +33,22 @@ const settings = {
   githubRepo: cfg.githubRepo || 'Kianouch/Genepi-Ops',
   achievementNames: cfg.achievementNames || {}, // renommages perso (id -> nom), hors dépôt
   customAchievements: cfg.customAchievements || [], // achievements perso (règles), hors dépôt
-  admins: cfg.admins || [users[0]?.id] // seuls eux calibrent les bars
+  admins: cfg.admins || [users[0]?.id], // seuls eux calibrent les bars
+  // Plan des pistes (image hors dépôt, déposée dans data/plan.jpg) et points de départ approximatifs du calage.
+  plan: {
+    seeds: cfg.planSeeds || [
+      { x: 350, y: 1140, lat: 45.1740, lon: 6.6534, label: 'Valfréjus 1550 (télécabine)' },
+      { x: 835, y: 632, lat: 45.1575, lon: 6.6600, label: 'Plateau d\'Arrondaz 2222 (estimé)' },
+      { x: 752, y: 128, lat: 45.1450, lon: 6.7113, label: 'Cime du Grand Vallon 3129' }
+    ]
+  }
 };
+
+const planVersion = () => { try { return Math.round(fs.statSync(PLAN_IMG).mtimeMs); } catch { return 0; } };
 
 // ---------- État ----------
 const STATE_FILE = path.join(DATA, 'state.json');
+const PLAN_IMG = path.resolve(HERE, cfg.planImage || path.join(DATA, 'plan.jpg'));
 let state = emptyState();
 let positions = {}; // user -> [{lat,lon,acc,ts}]
 let pushSubs = {}; // user -> [subscription]
@@ -194,6 +205,8 @@ function opSummary(op) {
     case 'alert.ack': return 'alerte vue';
     case 'check.set': return `checklist : ${d.item} ${d.value ? '✓' : '✗'}`;
     case 'venue.set': return `bar calibré : ${d.name}`;
+    case 'plan.point': return `plan calé : ${d.label || 'point'} (${d.lat?.toFixed?.(5)}, ${d.lon?.toFixed?.(5)})`;
+    case 'plan.del': return 'point de calage du plan supprimé';
     case 'risk.set': return `risque avalanche ${d.date} : ${d.value}`;
     default: return op.type;
   }
@@ -338,13 +351,13 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (p === '/api/state') {
-        return send(res, 200, { state: publicState(), positions: lastPositions(), users: users.map(({ code, ...u }) => u), settings, me, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now() });
+        return send(res, 200, { state: publicState(), positions: lastPositions(), users: users.map(({ code, ...u }) => u), settings: { ...settings, plan: { ...settings.plan, available: fs.existsSync(PLAN_IMG), v: planVersion() } }, me, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now() });
       }
       if (p === '/api/ops' && req.method === 'POST') {
         const { ops = [] } = await json(req);
         for (const op of ops) {
           if (op.type === 'alert.add') continue; // réservé au serveur
-          if (op.type === 'venue.set' && !settings.admins.includes(me)) { log('calibrage refusé', me); audit('admin', me, 'calibrage de bar refusé'); continue; }
+          if ((op.type === 'venue.set' || op.type.startsWith('plan.')) && !settings.admins.includes(me)) { log('calibrage refusé', me); audit('admin', me, 'calibrage de bar refusé'); continue; }
           commit(op, me);
         }
         return send(res, 200, { ok: true, seq: state.seq });
@@ -370,6 +383,10 @@ const server = http.createServer(async (req, res) => {
         fs.writeFileSync(path.join(PHOTOS, file), buf);
         commit({ opId: 'photo-' + file + '-' + Date.now(), type: 'tournee.photo', data: { id, user: me, file } }, me);
         return send(res, 200, { ok: true, file });
+      }
+      if (p === '/api/plan.jpg') {
+        if (!fs.existsSync(PLAN_IMG)) return send(res, 404, { error: 'pas de plan' });
+        return send(res, 200, fs.readFileSync(PLAN_IMG), { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
       }
       if (p.startsWith('/api/photos/')) {
         const file = path.basename(p);

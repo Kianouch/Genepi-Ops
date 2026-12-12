@@ -1,24 +1,28 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { h, fill, sheet, toast, ago, hhmm, uid, chips } from '../ui.js';
-import { store, dispatch, nameOf, userOf, serverNow, req } from '../api.js';
+import { store, dispatch, nameOf, userOf, serverNow, req, BASE, session, LS } from '../api.js';
+import { makeWarp, activePoints } from '../../shared/planwarp.js';
 import { addDays } from '../../shared/compute.js';
 import { log } from '../log.js';
 import { distM, parisNow } from '../../shared/compute.js';
 import { sharing, shareAllowed, getLastFix, currentPosition, startTracking } from '../native.js';
 
-let map, layer, root, listEl, rdvEl, shareBtn, statsEl;
+let map, layer, plan = null, planEl, root, mapWrap, toggleBtn, mode = 'topo', wanted = LS.get('mapMode', 'plan'), listEl, rdvEl, shareBtn, statsEl;
 let statsDay = 0, statsData = null;
 const fmtDist = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
 
 export function mount(el) {
   root = el;
-  const mapEl = h('div', { class: 'map' });
+  const mapEl = h('div', { class: 'map-layer' });
+  planEl = h('div', { class: 'map-layer plan-layer' });
+  toggleBtn = h('button', { class: 'map-toggle', onclick: () => { wanted = mode === 'plan' ? 'topo' : 'plan'; LS.set('mapMode', wanted); setMode(wanted); } });
+  mapWrap = h('div', { class: 'map' }, mapEl, planEl, toggleBtn);
   listEl = h('div', { class: 'list' });
   rdvEl = h('div');
   shareBtn = h('button', { class: 'btn small ghost', onclick: () => { sharing.on = !sharing.on; update(); toast(sharing.on ? 'Partage de position activé' : 'Partage coupé, tu es invisible 🥷'); } });
   el.append(
-    mapEl,
+    mapWrap,
     h('div', { class: 'row gap' },
       h('button', { class: 'btn big', onclick: openRdv }, '📍 RDV'),
       h('button', { class: 'btn big gold', onclick: momentEpique }, '⭐ Moment épique')),
@@ -35,13 +39,89 @@ export function mount(el) {
   L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, subdomains: 'abc', attribution: '© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)' }).addTo(map);
   L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png', { maxZoom: 18, attribution: 'Pistes © OpenSnowMap' }).addTo(map);
   layer = L.layerGroup().addTo(map);
+  initPlan(planEl);
   startTracking();
   update();
 }
 
-export function show() { setTimeout(() => map?.invalidateSize(), 50); loadStats(); }
+export function show() { setTimeout(() => { map?.invalidateSize(); plan?.map.invalidateSize(); }, 50); loadStats(); }
 
-export function focus(lat, lon) { map?.setView([lat, lon], 16); }
+export function focus(lat, lon) {
+  if (mode === 'plan' && plan?.warp) { const q = plan.warp(lat, lon); plan.map.setView([-q.y, q.x], 1); return; }
+  map?.setView([lat, lon], 16);
+}
+
+// ---------- Plan des pistes (image recalée sur le GPS) ----------
+function planAvailable() { return !!store.settings.plan?.available; }
+function initPlan(el) {
+  if (plan || !planAvailable() || el.dataset.init) { setMode(wanted); return; }
+  el.dataset.init = 1;
+  const img = new Image();
+  img.onload = () => {
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const m = L.map(el, { crs: L.CRS.Simple, minZoom: -2, maxZoom: 2, zoomSnap: 0.25, zoomControl: false, attributionControl: true, maxBoundsViscosity: 0.8 });
+    const bounds = [[-H, 0], [0, W]];
+    L.imageOverlay(img.src, bounds, { attribution: 'Plan © Valfréjus / Kaliblue' }).addTo(m);
+    m.setMaxBounds([[-H - 200, -200], [200, W + 200]]);
+    m.fitBounds(bounds);
+    plan = { map: m, W, H, layer: L.layerGroup().addTo(m), warp: null, key: '' };
+    m.on('click', (e) => onPlanClick(e));
+    setMode(wanted);
+    update();
+  };
+  img.onerror = () => { log('warn', 'plan des pistes introuvable'); delete el.dataset.init; };
+  img.src = `${BASE}/api/plan.jpg?v=${store.settings.plan.v || 0}&t=${encodeURIComponent(session?.token || '')}`;
+}
+function setMode(m) {
+  mode = m === 'plan' && plan ? 'plan' : 'topo';
+  if (!mapWrap) return;
+  mapWrap.classList.toggle('show-plan', mode === 'plan' && !!plan);
+  toggleBtn.style.display = planAvailable() ? '' : 'none';
+  toggleBtn.textContent = mode === 'plan' ? '🗺️ Carte' : '⛷️ Plan';
+  setTimeout(() => { map?.invalidateSize(); plan?.map.invalidateSize(); }, 30);
+}
+function planWarp() {
+  const pts = activePoints(store.settings.plan?.seeds, store.state.planPoints);
+  const key = JSON.stringify(pts);
+  if (plan.key !== key) { plan.key = key; plan.warp = makeWarp(pts); }
+  return plan.warp;
+}
+let calib = null; // { lat, lon, label } en attente du tap sur le plan
+function onPlanClick(e) {
+  if (!calib) return;
+  const x = Math.round(e.latlng.lng), y = Math.round(-e.latlng.lat);
+  const c = calib; calib = null;
+  mapWrap.classList.remove('calibrating');
+  dispatch('plan.point', { id: uid(), x, y, lat: c.lat, lon: c.lon, label: c.label, by: store.me, ts: serverNow() });
+  toast(`📌 Point calé : ${c.label || 'sans nom'}`);
+}
+export function startPlanCalibration({ lat, lon, label }) {
+  if (!plan) { toast('Le plan n\'est pas chargé'); return; }
+  calib = { lat, lon, label };
+  wanted = 'plan'; setMode('plan');
+  mapWrap.classList.add('calibrating');
+  toast('Touche le plan à l\'endroit exact de ce point', 4000);
+}
+export const planPoints = () => Object.entries(store.state.planPoints || {}).map(([id, p]) => ({ id, ...p }));
+function drawPlan(now, me, myFix) {
+  if (!plan) return;
+  plan.layer.clearLayers();
+  const warp = planWarp();
+  if (!warp) return;
+  const admin = (store.settings.admins || []).includes(me);
+  if (admin) for (const p of planPoints()) L.circleMarker([-p.y, p.x], { radius: 5, color: '#ffd166', weight: 2, fillOpacity: 0.6 }).bindTooltip(p.label || 'calage').addTo(plan.layer);
+  for (const u of store.users) {
+    const p = u.id === me ? myFix : store.positions[u.id];
+    if (!p) continue;
+    const q = warp(p.lat, p.lon);
+    const old = now - p.ts > 15 * 60e3;
+    const out = q.x < 0 || q.y < 0 || q.x > plan.W || q.y > plan.H;
+    const x = Math.max(10, Math.min(plan.W - 10, q.x)), y = Math.max(10, Math.min(plan.H - 10, q.y));
+    L.marker([-y, x], {
+      icon: L.divIcon({ className: 'pin' + (u.id === me ? ' me' : '') + (old || out ? ' old' : ''), html: `<span>${u.emoji || '⛷️'}</span><b>${u.name}${out ? ' ↗' : ''}</b>`, iconSize: [60, 44], iconAnchor: [30, 40] })
+    }).addTo(plan.layer);
+  }
+}
 
 export function update() {
   if (!root) return;
@@ -59,6 +139,12 @@ export function update() {
   }
   for (const a of [...store.state.sos, ...store.state.alerts].filter((x) => !x.ack && x.lat)) {
     L.circleMarker([a.lat, a.lon], { radius: 18, color: '#d32f2f', weight: 4, fillOpacity: 0.2 }).addTo(layer);
+  }
+  if (!plan && planEl) initPlan(planEl);
+  drawPlan(now, me, myFix);
+  if (plan) for (const a of [...store.state.sos, ...store.state.alerts].filter((x) => !x.ack && x.lat)) {
+    const q = plan.warp?.(a.lat, a.lon);
+    if (q) L.circleMarker([-q.y, q.x], { radius: 18, color: '#d32f2f', weight: 4, fillOpacity: 0.2 }).addTo(plan.layer);
   }
 
   listEl.replaceChildren(...store.users.map((u) => {

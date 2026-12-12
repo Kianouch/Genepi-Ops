@@ -31,6 +31,7 @@ export function emptyState() {
     alerts: [],
     checklist: {},
     risk: {},
+    planPoints: {}, // id -> { x, y, lat, lon, label, by, ts } : calage du plan des pistes
     venues: {} // nom du bar -> { lat, lon, by, ts } (calibré depuis l'appli)
   };
 }
@@ -109,6 +110,12 @@ export function apply(state, op) {
       mine[d.item] = !!d.value;
       break;
     }
+    case 'plan.point':
+      (state.planPoints ||= {})[d.id] = { x: d.x, y: d.y, lat: d.lat, lon: d.lon, label: d.label || '', by: d.by, ts: d.ts };
+      break;
+    case 'plan.del':
+      if (state.planPoints) delete state.planPoints[d.id];
+      break;
     case 'venue.set':
       (state.venues ||= {})[d.name] = { lat: d.lat, lon: d.lon, by: d.by, ts: d.ts };
       break;

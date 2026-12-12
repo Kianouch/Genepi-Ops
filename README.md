@@ -170,6 +170,8 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `admins` | Ids des comptes qui peuvent calibrer les bars et ouvrir l'écran 🛠️ Admin (par défaut : le premier de `users`) |
 | `achievementNames` | Renommages perso d'achievements (`{ "id": "Nom" }`), gardés hors du dépôt |
 | `customAchievements` | Achievements perso à base de règles, gardés hors du dépôt (voir ci-dessous) |
+| `planImage` | Chemin du plan des pistes (JPEG, par défaut `data/plan.jpg`). Image sous droits : jamais dans le dépôt |
+| `planSeeds` | Points de départ approximatifs du calage du plan (`[{ x, y, lat, lon, label }]`), utilisés tant qu'il y a moins de 3 points calés depuis l'appli |
 | `comptesCsv` | Chemin du tableur des comptes tenu à jour (par défaut `data/comptes.csv`) |
 
 ### Achievements perso (`customAchievements`)
@@ -259,6 +261,12 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 ---
 
 ## Changelog
+
+### 0.1.15 — 12 décembre 2026
+- ⛷️ **Plan des pistes sur le radar** : les potes s'affichent sur le vrai plan de la station, recalé sur le GPS. C'est la vue par défaut, et un bouton façon Google Maps bascule vers la carte topo (le choix est retenu).
+- Le plan est un panorama en perspective, pas une carte : le recalage passe par des points de contrôle (transformation affine + correction locale). Précision approximative au départ, de plus en plus juste à mesure qu'on cale des points.
+- **Calage réservé à l'admin** (Plus › Réglages) : « 📍 Je suis ici » (GPS, sur place) ou « ⌨️ Coordonnées » (collées depuis Google Maps, faisable depuis le canapé), puis on touche l'endroit sur le plan. Points listés et supprimables, refusés côté serveur pour les autres.
+- Image servie par le serveur derrière la connexion, jamais dans le dépôt.
 
 ### 0.1.14 — 12 décembre 2026
 - 📦 **Mise à jour intégrée sur Android** : plus de détour par le navigateur. L'APK se télécharge dans l'appli avec une barre de progression (%, Mo), puis l'installeur Android s'ouvre directement. Au premier coup, Android demande d'autoriser Génépi Ops à installer des applis : l'appli ouvre le bon réglage et reprend toute seule au retour.
