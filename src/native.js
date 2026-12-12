@@ -1,7 +1,6 @@
 // Tout ce qui touche au téléphone : GPS, notifications, mises à jour, partage de fichiers.
 import { registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { Browser } from '@capacitor/browser';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { App } from '@capacitor/app';
@@ -16,6 +15,7 @@ const REPO = 'Kianouch/Genepi-Ops';
 
 // ---------- Position ----------
 const BackgroundGeolocation = registerPlugin('BackgroundGeolocation');
+const ApkUpdater = registerPlugin('ApkUpdater');
 let lastFix = LS.get('lastFix', null);
 let lastSent = null;
 let watcherId = null;
@@ -166,6 +166,60 @@ export function newer(a, b) {
   return false;
 }
 
+// Mise à jour intégrée : téléchargement dans l'appli avec barre de progression, puis installeur Android.
+function updateBox(apk, close) {
+  const fillBar = h('i', { style: { width: '0%' } });
+  const label = h('small', { class: 'muted' }, `${(apk.size / 1048576).toFixed(1)} Mo`);
+  const bar = h('div', { class: 'bar upd-bar', style: { display: 'none' } }, fillBar);
+  const box = h('div', {}, bar, label);
+  let downloaded = false, busy = false, sub = null, resumeSub = null;
+  const btn = h('button', { class: 'btn big', onclick: go }, '⬇️ Mettre à jour');
+  const later = h('button', { class: 'btn ghost', onclick: async () => { if (busy) await ApkUpdater.cancel().catch(() => {}); cleanup(); close(); } }, 'Plus tard');
+  function cleanup() { sub?.remove?.(); resumeSub?.remove?.(); }
+  async function install() {
+    const { value } = await ApkUpdater.canInstall();
+    if (!value) {
+      label.textContent = "Android doit autoriser Génépi Ops à installer des mises à jour : active l'option, puis reviens ici.";
+      btn.textContent = '⚙️ Autoriser puis installer';
+      resumeSub = await App.addListener('resume', async () => {
+        resumeSub?.remove?.(); resumeSub = null;
+        if ((await ApkUpdater.canInstall()).value) install();
+      });
+      await ApkUpdater.openInstallSettings();
+      return;
+    }
+    label.textContent = "Installeur Android lancé : appuie sur « Mettre à jour ». L'appli redémarre toute seule.";
+    btn.textContent = '📦 Relancer l\'installation';
+    await ApkUpdater.install();
+  }
+  async function go() {
+    if (busy) return;
+    if (downloaded) return install().catch((e) => toast('Installation : ' + e.message));
+    busy = true; btn.disabled = true; bar.style.display = '';
+    btn.textContent = '⏳ Téléchargement…';
+    try {
+      sub = await ApkUpdater.addListener('progress', ({ done, total }) => {
+        const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+        fillBar.style.width = pct + '%';
+        label.textContent = `${pct} % · ${(done / 1048576).toFixed(1)} / ${((total || apk.size) / 1048576).toFixed(1)} Mo`;
+      });
+      await ApkUpdater.download({ url: apk.browser_download_url });
+      downloaded = true;
+      fillBar.style.width = '100%';
+      log('info', 'mise à jour téléchargée', apk.name);
+      await install();
+    } catch (e) {
+      log('warn', 'mise à jour', e.message);
+      label.textContent = 'Échec : ' + e.message;
+      btn.textContent = '🔁 Réessayer';
+      bar.style.display = 'none';
+    } finally {
+      busy = false; btn.disabled = false; sub?.remove?.(); sub = null;
+    }
+  }
+  return h('div', {}, box, btn, later);
+}
+
 export async function checkUpdate({ silent = true } = {}) {
   try {
     if (isNative) {
@@ -175,10 +229,9 @@ export async function checkUpdate({ silent = true } = {}) {
       const apk = (rel.assets || []).find((a) => a.name.endsWith('.apk'));
       if (apk && newer(rel.tag_name, APP_VERSION)) {
         sheet(`Nouvelle version ${rel.tag_name.replace(/^v/, '')} 🎉`, (close) => h('div', {},
-          h('p', {}, `Tu as la ${shortVersion(APP_VERSION)}. Télécharge l'APK puis ouvre-le pour installer par-dessus (tes données restent).`),
+          h('p', {}, `Tu as la ${shortVersion(APP_VERSION)}. La mise à jour se télécharge ici et s'installe par-dessus : tes données restent.`),
           rel.body ? h('pre', { class: 'notes' }, rel.body.slice(0, 1500)) : null,
-          h('button', { class: 'btn big', onclick: () => { Browser.open({ url: apk.browser_download_url }); close(); } }, '⬇️ Télécharger'),
-          h('button', { class: 'btn ghost', onclick: close }, 'Plus tard')));
+          updateBox(apk, close)));
         return true;
       }
     } else {

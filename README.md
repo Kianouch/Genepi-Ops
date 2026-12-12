@@ -260,6 +260,11 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 
 ## Changelog
 
+### 0.1.14 — 12 décembre 2026
+- 📦 **Mise à jour intégrée sur Android** : plus de détour par le navigateur. L'APK se télécharge dans l'appli avec une barre de progression (%, Mo), puis l'installeur Android s'ouvre directement. Au premier coup, Android demande d'autoriser Génépi Ops à installer des applis : l'appli ouvre le bon réglage et reprend toute seule au retour.
+- Téléchargement annulable (« Plus tard »), bouton « Réessayer » en cas d'échec, vérification que le fichier est complet.
+- ⚠️ Le passage à la 0.1.14 se fait encore à l'ancienne (téléchargement navigateur), puisque l'appli installée n'a pas encore ce code. Ensuite, c'est intégré.
+
 ### 0.1.13 — 12 décembre 2026
 - 🛠️ **Écran Admin** (Plus › Réglages), visible et autorisé côté serveur pour les seuls `admins` :
   - journal des actions (dépenses, tournées, RDV, SOS, calibrages…), des connexions réussies, des codes faux et des refus, filtrable par type et par personne ;
