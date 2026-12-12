@@ -2,7 +2,7 @@ import './log.js';
 import './style.css';
 import { h, sheet, toast, ago } from './ui.js';
 import { session, store, subscribe, connect, refresh, flush, login, req, onEvent, dispatch, nameOf, isNative, serverNow } from './api.js';
-import { setupNotifications, notifyOp, checkUpdate, scheduleMorning, onResume, APP_VERSION } from './native.js';
+import { setupNotifications, notifyOp, checkUpdate, scheduleMorning, onResume, APP_VERSION, enableWebPush } from './native.js';
 import { log } from './log.js';
 import * as radar from './views/radar.js';
 import * as comptes from './views/comptes.js';
@@ -92,6 +92,7 @@ function start() {
   refresh().catch((e) => log('warn', 'premier chargement', e.message));
   flush();
   checkUpdate();
+  setTimeout(iphoneWebOnboarding, 2500);
   onResume(() => { refresh().catch(() => {}); flush(); });
   setInterval(() => radar.update(), 60e3); // rafraîchit les "il y a X min"
 }
@@ -118,3 +119,32 @@ function renderBanners(el) {
 
 if (!session) showLogin();
 else start();
+
+// iPhone (web app) : guider l'ajout à l'écran d'accueil puis l'activation des notifs.
+// Sur l'iPhone du Poulain, la web app sert surtout à recevoir les push ; le GPS vient de l'appli native.
+function iphoneWebOnboarding() {
+  if (isNative || !/iPhone|iPad|iPod/.test(navigator.userAgent)) return;
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const snooze = Number(localStorage.getItem('genepi.iosSnooze') || 0);
+  if (Date.now() < snooze) return;
+  const later = (close) => h('button', { class: 'btn ghost', onclick: () => { localStorage.setItem('genepi.iosSnooze', String(Date.now() + 24 * 3600e3)); close(); } }, 'Plus tard');
+  if (!standalone) {
+    sheet('📲 Installe Génépi Ops', (close) => h('div', {},
+      h('p', {}, 'Pour recevoir les alertes (SOS, RDV, tournées) même appli fermée :'),
+      h('ol', {},
+        h('li', {}, 'Touche le bouton Partager de Safari (le carré avec la flèche ⬆️).'),
+        h('li', {}, 'Choisis « Sur l\'écran d\'accueil », puis « Ajouter ».'),
+        h('li', {}, 'Ferme Safari et ouvre Génépi Ops depuis la nouvelle icône.')),
+      h('small', {}, 'Il faut iOS 16.4 ou plus récent.'),
+      later(close)));
+    return;
+  }
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') { if (!LSget('webpush')) enableWebPush(); return; } // réabonnement silencieux
+  if (Notification.permission === 'denied') return;
+  sheet('🔔 Active les notifications', (close) => h('div', {},
+    h('p', {}, 'Dernière étape : autorise les notifs pour être prévenu des SOS, RDV et tournées, même téléphone verrouillé.'),
+    h('button', { class: 'btn big', onclick: async () => { if (await enableWebPush()) close(); } }, '🔔 Activer'),
+    later(close)));
+}
+const LSget = (k) => { try { return JSON.parse(localStorage.getItem('genepi.' + k)); } catch { return null; } };

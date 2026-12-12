@@ -94,7 +94,11 @@ Les mises à jour : l'appli interroge les Releases GitHub à chaque démarrage e
 3. Sur l'iPhone : Réglages > Général > VPN et gestion de l'appareil > faire confiance au profil, puis activer le **mode développeur** si iOS le demande.
 4. Limites d'un compte Apple gratuit : l'appli **expire au bout de 7 jours** (réinstaller l'IPA remet le compteur à zéro, les données restent) et **pas de notifications push** du serveur (les notifs locales marchent).
 
-**iPhone (web app, en secours)**
+**iPhone : les deux ensemble (recommandé)**
+
+L'appli native (Sideloadly) envoie la position en arrière-plan ; la web app ajoutée à l'écran d'accueil reçoit les **push** du serveur. Elles se répartissent le travail toutes seules : la web app ne fait pas de GPS quand l'appli native du même compte est active, et l'appli native se tait (pas de notifs locales) quand la web app iPhone est abonnée aux push. Aucune notif en double. La web app guide l'ajout à l'écran d'accueil et l'activation des notifs.
+
+**iPhone (web app seule, en secours)**
 
 1. Ouvrir l'adresse du serveur dans **Safari**.
 2. Partager > **Sur l'écran d'accueil**.
@@ -268,6 +272,13 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 ---
 
 ## Changelog
+
+### 0.1.18 — 12 décembre 2026
+- 🍏📲 **iPhone en duo natif + web app** sur le même compte : l'appli native s'occupe du GPS en arrière-plan, la web app de l'écran d'accueil reçoit les push.
+  - La web app coupe son GPS quand l'appli native du même compte a donné signe de vie depuis moins de 36 h (« 📱 Ta position vient de ton appli iPhone »).
+  - Pas de notifs en double : quand la web app iPhone est abonnée aux push, l'appli native ne déclenche plus de notifs locales (bandeau dans l'appli seulement), et la notif de 8 h passe par le serveur. Côté web app, plus de notif locale en plus du push.
+  - Sur iPhone, la web app guide l'**ajout à l'écran d'accueil** puis l'**activation des notifs** (rappel le lendemain si « Plus tard »).
+- Le serveur reconnaît la plateforme réelle de chaque appli (android, ios, web) dans l'écran Admin.
 
 ### 0.1.17 — 12 décembre 2026
 - 🍏 **Version iPhone native** : nouveau build GitHub Actions sur macOS qui publie un **IPA non signé** dans la même release que l'APK, à installer avec Sideloadly. GPS en arrière-plan, caméra et notifs locales déclarés. Sur iPhone, l'appli prévient d'une nouvelle version (réinstallation via Sideloadly).

@@ -5,7 +5,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { App } from '@capacitor/app';
-import { isNative, store, sendPosition, req, LS, nameOf } from './api.js';
+import { isNative, store, sendPosition, req, LS, nameOf, nativeActive } from './api.js';
 import { parisNow, distM } from '../shared/compute.js';
 import { log } from './log.js';
 import { h, sheet, toast } from './ui.js';
@@ -67,7 +67,7 @@ export async function startTracking() {
     } catch (e) { log('error', 'démarrage GPS', e); }
   } else if ('geolocation' in navigator) {
     watcherId = navigator.geolocation.watchPosition(
-      (pos) => onFix({ lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, alt: pos.coords.altitude, ts: pos.timestamp }),
+      (pos) => !nativeActive() && onFix({ lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, alt: pos.coords.altitude, ts: pos.timestamp }),
       (e) => log('warn', 'GPS web', e.message),
       { enableHighAccuracy: true, maximumAge: 30000, timeout: 60000 }
     );
@@ -100,8 +100,13 @@ export async function setupNotifications() {
   }
 }
 
+// Pas de notif en double : si ce compte reçoit déjà les push du serveur (web app iPhone ajoutée à l'écran
+// d'accueil), le serveur s'en charge ; ici on se contente du bandeau dans l'appli.
+const serverPushes = () => store.pushOn || (!isNative && LS.get('webpush', false));
 export async function notify(title, body, { urgent = false } = {}) {
-  if (isNative) {
+  if (serverPushes()) {
+    // rien : la notif système vient du serveur
+  } else if (isNative) {
     try {
       await LocalNotifications.schedule({ notifications: [{ id: notifId++, title, body, channelId: urgent ? 'alertes' : 'bande' }] });
     } catch (e) { log('warn', 'notif', e); }
@@ -126,6 +131,7 @@ export function notifyOp(op) {
 // Notif locale de 8 h (Android) avec la météo prévue, reprogrammée à chaque nouveau bulletin.
 export async function scheduleMorning(bulletin) {
   if (!isNative || !bulletin?.days) return;
+  if (serverPushes()) { try { await LocalNotifications.cancel({ notifications: [{ id: 800 }] }); } catch {} return; } // le push de 8 h du serveur suffit
   const now = new Date();
   const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 8, 0, 0);
   if (now >= target) target.setDate(target.getDate() + 1);

@@ -5,6 +5,10 @@ import { log } from './log.js';
 import { uid } from './ui.js';
 
 export const isNative = Capacitor.isNativePlatform();
+export const PLATFORM = isNative ? Capacitor.getPlatform() : 'web'; // android | ios | web
+// La même personne a aussi l'appli native (iPhone : native pour le GPS + web app pour les push) :
+// la web app ne fait alors pas de GPS en doublon.
+export const nativeActive = () => !isNative && (store.nativeSeen?.[store.me] || 0) > Date.now() - 36 * 3600e3;
 export const BASE = isNative ? (localStorage.getItem('genepi.server') || 'https://genepi.kianouch.com') : '';
 
 const LS = {
@@ -57,7 +61,7 @@ export const nameOf = (id) => store.users.find((u) => u.id === id)?.name || id;
 export const userOf = (id) => store.users.find((u) => u.id === id);
 
 export async function req(path, { method = 'GET', body, raw, headers = {} } = {}) {
-  const h = { 'X-App-Version': `${__APP_VERSION__}-${isNative ? 'android' : 'web'}`, ...headers };
+  const h = { 'X-App-Version': `${__APP_VERSION__}-${PLATFORM}`, ...headers };
   if (session?.token) h.Authorization = 'Bearer ' + session.token;
   if (body !== undefined && !raw) h['Content-Type'] = 'application/json';
   const r = await fetch(BASE + path, { method, headers: h, body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined) });
@@ -116,7 +120,7 @@ export async function refresh() {
   const state = Object.assign(emptyState(), j.state);
   for (const op of queue) apply(state, op); // ce qui n'est pas encore parti reste visible
   if (lastNotified > j.state.seq) { lastNotified = j.state.seq; LS.set('lastNotified', lastNotified); }
-  Object.assign(store, { state, positions: j.positions, users: j.users, settings: j.settings, me: j.me, bulletin: j.bulletin, vapidPublicKey: j.vapidPublicKey, serverVersion: j.version });
+  Object.assign(store, { state, positions: j.positions, users: j.users, settings: j.settings, me: j.me, pushOn: !!j.pushOn, nativeSeen: j.nativeSeen || {}, bulletin: j.bulletin, vapidPublicKey: j.vapidPublicKey, serverVersion: j.version });
   if (!store.offset) store.offset = j.serverTime - Date.now();
   markSync();
   changed();
@@ -129,7 +133,7 @@ export function connect() {
   const url = (BASE || location.origin).replace(/^http/, 'ws') + '/ws';
   try { ws = new WebSocket(url); } catch (e) { log('warn', 'ws', e); return retry(); }
   ws.onopen = async () => {
-    ws.send(JSON.stringify({ type: 'auth', t: session.token, v: `${__APP_VERSION__}-${isNative ? 'android' : 'web'}` }));
+    ws.send(JSON.stringify({ type: 'auth', t: session.token, v: `${__APP_VERSION__}-${PLATFORM}` }));
     wsRetry = 1000; store.online = true; changed();
     syncClock();
     try { await refresh(); } catch (e) { log('warn', 'refresh', e.message); }
@@ -189,7 +193,7 @@ export async function sendPosition(p) {
     let j;
     if (isNative) {
       // HTTP natif : continue de marcher quand l'appli est en arrière-plan (le WebView, lui, est bridé).
-      const r = await CapacitorHttp.post({ url: BASE + '/api/pos', headers: { Authorization: 'Bearer ' + session.token, 'Content-Type': 'application/json', 'X-App-Version': `${__APP_VERSION__}-android` }, data: body });
+      const r = await CapacitorHttp.post({ url: BASE + '/api/pos', headers: { Authorization: 'Bearer ' + session.token, 'Content-Type': 'application/json', 'X-App-Version': `${__APP_VERSION__}-${PLATFORM}` }, data: body });
       if (r.status >= 400) throw new Error('HTTP ' + r.status);
       j = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
     } else j = await req('/api/pos', { method: 'POST', body });
