@@ -39,7 +39,8 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           IFS=. read -r MA MI PA <<< "$V"
-          echo "name=$V" >> "$GITHUB_OUTPUT"
+          # Nom affiché et tag : 0.25 (le .0 final de package.json tombe). Code Android : 0.25.0 -> 2500 (> 124 de l'ancienne 0.1.24).
+          echo "name=${V%.0}" >> "$GITHUB_OUTPUT"
           echo "code=$((MA*10000 + MI*100 + PA))" >> "$GITHUB_OUTPUT"
 
       - name: Web app + synchro Capacitor
@@ -79,7 +80,7 @@ jobs:
           name: genepi-ops-${{ steps.v.outputs.name }}
           path: out/*.apk
 
-      # Une release par version (v0.1.0, v0.2.0…). Re-pousser la même version remplace l'APK.
+      # Une release par version (v0.25, v0.26…). Re-pousser la même version remplace l'APK.
       - name: Release GitHub
         env:
           GH_TOKEN: ${{ github.token }}

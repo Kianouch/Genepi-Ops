@@ -11,7 +11,7 @@ import { log } from './log.js';
 import { h, sheet, toast } from './ui.js';
 
 export const APP_VERSION = __APP_VERSION__;
-export const shortVersion = (v) => v.split('.').slice(0, 2).join('.').concat(v.split('.')[2] && v.split('.')[2] !== '0' ? '.' + v.split('.')[2] : '');
+export const shortVersion = (v) => v.replace(/^v/, '').replace(/^(\d+\.\d+)\.0$/, '$1');
 const REPO = 'Kianouch/Genepi-Ops';
 
 // ---------- Position ----------
