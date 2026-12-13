@@ -20,7 +20,7 @@ const PORT = Number(process.env.PORT || cfg.port || 8787);
 const DATA = path.resolve(HERE, cfg.dataDir || '../data');
 const PHOTOS = path.join(DATA, 'photos');
 const DIST = path.join(ROOT, 'dist');
-const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version.replace(/^(\d+\.\d+)\.0$/, '$1'); // 0.25.0 -> 0.25
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version.replace(/^(\d+\.\d+)\.0$/, '$1'); // 1.0.0 -> 1.0
 fs.mkdirSync(PHOTOS, { recursive: true });
 
 const users = cfg.users; // [{id,name,emoji,from,until}]

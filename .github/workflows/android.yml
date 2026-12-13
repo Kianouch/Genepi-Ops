@@ -39,7 +39,7 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           IFS=. read -r MA MI PA <<< "$V"
-          # Nom affiché et tag : 0.25 (le .0 final de package.json tombe). Code Android : 0.25.0 -> 2500 (> 124 de l'ancienne 0.1.24).
+          # Nom affiché et tag : 0.25 (le .0 final de package.json tombe). Code Android : 1.0.0 -> 10000, 1.1.0 -> 10100 (> 124 de l'ancienne 0.1.24).
           echo "name=${V%.0}" >> "$GITHUB_OUTPUT"
           echo "code=$((MA*10000 + MI*100 + PA))" >> "$GITHUB_OUTPUT"
 
@@ -80,7 +80,7 @@ jobs:
           name: genepi-ops-${{ steps.v.outputs.name }}
           path: out/*.apk
 
-      # Une release par version (v0.25, v0.26…). Re-pousser la même version remplace l'APK.
+      # Une release par version (v1.0, v1.1…). Re-pousser la même version remplace l'APK.
       - name: Release GitHub
         env:
           GH_TOKEN: ${{ github.token }}

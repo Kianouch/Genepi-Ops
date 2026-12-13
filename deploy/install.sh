@@ -54,7 +54,7 @@ fi
 as_app git -C "$DIR" fetch -q --tags --force origin
 PREV=$(git -C "$DIR" rev-parse -q --verify HEAD 2>/dev/null || true)
 if [ -n "${REF:-}" ]; then
-  # Retour arrière (genepi-rollback) : une version précise (tag v0.25) ou un commit.
+  # Retour arrière (genepi-rollback) : une version précise (tag v1.0) ou un commit.
   git -C "$DIR" rev-parse -q --verify "$REF^{commit}" >/dev/null || die "Version inconnue : $REF (voir genepi-rollback --list)"
   as_app git -C "$DIR" checkout -q --detach "$REF"
 else
@@ -164,7 +164,7 @@ cat > /usr/local/bin/genepi-rollback <<'RB'
 #!/usr/bin/env bash
 # Revient à une version précédente de Génépi Ops. Les données et la config ne bougent pas.
 #   genepi-rollback            -> la version déployée juste avant
-#   genepi-rollback v0.25      -> une version précise
+#   genepi-rollback v1.0       -> une version précise
 #   genepi-rollback --list     -> les versions disponibles
 # Pour revenir à la dernière version : genepi-update
 set -euo pipefail

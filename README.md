@@ -154,7 +154,7 @@ Le script `deploy/install.sh` (relançable sans risque) :
 
 Variables possibles : `DOMAIN`, `BRANCH`, `DIR`, `PORT`, `CONFIG_SRC`.
 
-**Mise à jour** : `sudo genepi-update`. **Retour arrière** : `sudo genepi-rollback` (version précédente), `sudo genepi-rollback v0.25` (version précise), `sudo genepi-rollback --list`. Les données et la config ne bougent pas ; `genepi-update` repasse sur la dernière version. **Logs** : `journalctl -u genepi-ops -f`.
+**Mise à jour** : `sudo genepi-update`. **Retour arrière** : `sudo genepi-rollback` (version précédente), `sudo genepi-rollback v0.1.23` (version précise), `sudo genepi-rollback --list`. Les données et la config ne bougent pas ; `genepi-update` repasse sur la dernière version. **Logs** : `journalctl -u genepi-ops -f`.
 
 ### Base de données (MariaDB)
 
@@ -303,10 +303,10 @@ deploy/         install.sh, mariadb-setup.sh, vhosts Apache/nginx, service syste
 
 ## Changelog
 
-Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis, un numéro par sortie (0.25, 0.26…).
+Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
 
-### 0.25 — 13 décembre 2026 à 12 h 56
-- 🔢 **Nouvelle numérotation** : un numéro par sortie, 0.25, 0.26, 0.27… (la 1.0 sera la version du départ). Cette version est l'ancienne 0.1.24, renumérotée. La mise à jour dans l'appli la voit bien comme plus récente que les 0.1.x.
+### 1.0 — 13 décembre 2026 à 13 h 00
+- 🔢 **Version 1.0** et nouvelle numérotation : un numéro par sortie, 1.0, 1.1, 1.2… Cette version est la refonte publiée un temps sous le nom 0.1.24 (puis 0.25), renumérotée. La mise à jour dans l'appli la voit bien comme plus récente que les 0.x.
 - 🎨 **Refonte de l'interface**, sur le modèle de l'appli Potes'n'Roll : toutes les fonctions sont là, rangées et dessinées au propre.
   - Palette « station de ski » : bleu glacier, neige, ardoise ; vert, bleu et rouge des pistes pour les états (soldes, synchro, alertes).
   - **Thème jour / nuit** : suit le mode sombre d'Android ou de l'iPhone, ou se choisit à la main (Comme le téléphone, Jour, Nuit) dans Plus › Apparence ou via l'icône palette en haut. Le **mode plein soleil** passe dans ce même écran.
