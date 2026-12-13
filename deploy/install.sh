@@ -182,6 +182,12 @@ cp "$DIR/deploy/install.sh" /tmp/genepi-install.sh
 REF="$TARGET" exec bash /tmp/genepi-install.sh
 RB
 chmod +x /usr/local/bin/genepi-rollback
+# Passage du stockage sur MariaDB (une seule fois) : voir deploy/mariadb-setup.sh.
+cat > /usr/local/bin/genepi-db-setup <<DBS
+#!/usr/bin/env bash
+exec bash "$DIR/deploy/mariadb-setup.sh" "\$@"
+DBS
+chmod +x /usr/local/bin/genepi-db-setup
 
 say "Test public"
 sleep 1
@@ -191,4 +197,4 @@ fi
 
 say "C'est prêt. Code d'invitation : $(grep -o '"inviteCode": *"[^"]*"' "$CONF" | cut -d'"' -f4)"
 echo "Web app (iPhone) : https://$DOMAIN  →  Safari > Partager > Sur l'écran d'accueil"
-echo "Logs serveur : journalctl -u genepi-ops -f   ·   Mise à jour : sudo genepi-update   ·   Retour arrière : sudo genepi-rollback"
+echo "Logs serveur : journalctl -u genepi-ops -f   ·   Mise à jour : sudo genepi-update   ·   Retour arrière : sudo genepi-rollback   ·   Base MariaDB : sudo genepi-db-setup"

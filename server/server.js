@@ -10,6 +10,7 @@ import * as webpush from 'web-push';
 import { emptyState, apply, NOTIFY_TYPES } from '../shared/reducer.js';
 import { parisNow, distM, toCSV, skiStats } from '../shared/compute.js';
 import { unlockedMap, allAchievements } from '../shared/achievements.js';
+import { openStore, KEEP_MS } from './store.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -55,34 +56,38 @@ const settings = {
 const planVersion = () => { try { return Math.round(fs.statSync(PLAN_IMG).mtimeMs); } catch { return 0; } };
 
 // ---------- État ----------
-const STATE_FILE = path.join(DATA, 'state.json');
+// Stockage : MariaDB si la config a un bloc "db", sinon data/state.json (voir store.js).
 const PLAN_IMG = path.resolve(HERE, cfg.planImage || path.join(DATA, 'plan.jpg'));
+const store = await openStore(cfg, { dataDir: DATA, log });
 let state = emptyState();
-let positions = {}; // user -> [{lat,lon,acc,ts}]
+let positions = {}; // user -> [{lat,lon,acc,ts}] (48 h en mémoire)
 let pushSubs = {}; // user -> [subscription]
 let recent = []; // [{seq, op}] pour le rattrapage en arrière-plan
 let meta = { bulletinSent: null, alerted: {} };
-try {
-  const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-  state = Object.assign(emptyState(), saved.state);
-  positions = saved.positions || {};
-  pushSubs = saved.pushSubs || {};
-  meta = Object.assign(meta, saved.meta);
-  recent = saved.recent || [];
-} catch {
-  for (const op of cfg.seed || []) apply(state, op);
+let auditLog = [];
+{
+  const saved = await store.load();
+  if (saved.snapshot || saved.replay.length) {
+    state = Object.assign(emptyState(), saved.snapshot);
+    for (const { seq, op } of saved.replay) { apply(state, op); state.seq = seq; } // actions depuis la dernière photo
+    positions = saved.positions;
+    pushSubs = saved.pushSubs || {};
+    meta = Object.assign(meta, saved.meta);
+    recent = saved.recent;
+    if (saved.replay.length) log(`état rechargé : ${saved.replay.length} action(s) rejouée(s), seq ${state.seq}`);
+  } else {
+    for (const op of cfg.seed || []) if (apply(state, op)) { state.seq++; store.appendOp(state.seq, op, null); }
+    pushSubs = saved.pushSubs || {};
+  }
+  auditLog = saved.audit;
 }
 let saveTimer = null;
-function saveNow() {
+function saveNow(opts) {
   clearTimeout(saveTimer); saveTimer = null;
-  const tmp = STATE_FILE + '.tmp';
-  const fd = fs.openSync(tmp, 'w');
-  fs.writeSync(fd, JSON.stringify({ state, positions, pushSubs, meta, recent }));
-  fs.fsyncSync(fd); fs.closeSync(fd); // vraiment sur le disque avant de remplacer l'ancien fichier
-  fs.renameSync(tmp, STATE_FILE);
+  store.save({ state, positions, pushSubs, meta, recent }, opts);
 }
-// Écriture groupée : 0,5 s après une action, 5 s après une simple position GPS (le fichier pèse surtout par les positions,
-// inutile de le réécrire avec fsync à chaque point). Un arrêt propre écrit tout de suite ce qui attend.
+// Écriture groupée : 0,5 s après une action, 5 s après une simple position GPS (en mode fichier, le fichier pèse
+// surtout par les positions, inutile de le réécrire avec fsync à chaque point). Un arrêt propre écrit ce qui attend.
 let saveDue = 0;
 function save(ms = 500) {
   const due = Date.now() + ms;
@@ -94,16 +99,17 @@ function save(ms = 500) {
 // Arrêt propre (genepi-update, redémarrage, reboot) : on écrit ce qui est en attente avant de partir.
 let stopping = false;
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
-  process.on(sig, () => {
+  process.on(sig, async () => {
     if (stopping) return;
     stopping = true;
     console.log(new Date().toISOString(), `arrêt (${sig}) : sauvegarde…`);
-    try { if (saveTimer) saveNow(); } catch (e) { console.error('sauvegarde à l\'arrêt', e); }
     try { if (typeof server !== 'undefined') server.close(); } catch {}
-    setTimeout(() => process.exit(0), 300).unref();
+    try { saveNow({ force: true }); await store.close(); } catch (e) { console.error('sauvegarde à l\'arrêt', e); }
+    process.exit(0);
   });
 }
 save();
+log(store.kind === 'mariadb' ? `stockage : MariaDB, séjour « ${store.sejour.name} » (${store.sejour.slug}, n°${store.sejour.id})` : 'stockage : fichier data/state.json');
 
 // ---------- Auth ----------
 // Code perso par pote (users[].code) ; à défaut, le code d'invitation commun.
@@ -154,6 +160,7 @@ function commit(op, fromUser) {
   const entry = { seq: state.seq, op };
   recent.push(entry);
   if (recent.length > 300) recent = recent.slice(-300);
+  store.appendOp(state.seq, op, fromUser);
   save();
   broadcast({ type: 'op', ...entry });
   if (fromUser !== undefined) audit('op', fromUser || 'serveur', opSummary(op));
@@ -212,20 +219,13 @@ function writeComptes() {
 writeComptes();
 
 // ---------- Admin : journal des actions et activité des téléphones ----------
-const AUDIT_FILE = path.join(DATA, 'audit.log');
 const STARTED = Date.now();
-let auditLog = [];
-try { auditLog = fs.readFileSync(AUDIT_FILE, 'utf8').trim().split('\n').slice(-1000).map((l) => JSON.parse(l)); } catch {}
 function audit(kind, user, text, extra = {}) {
   const e = { ts: Date.now(), kind, user: user || null, text, ...extra };
   auditLog.push(e);
   if (auditLog.length > 1000) auditLog = auditLog.slice(-1000);
-  fs.appendFile(AUDIT_FILE, JSON.stringify(e) + '\n', () => {});
+  store.appendAudit(e);
 }
-// Rotation simple : on garde les 5000 dernières lignes.
-setInterval(() => {
-  try { const l = fs.readFileSync(AUDIT_FILE, 'utf8').trim().split('\n'); if (l.length > 6000) fs.writeFileSync(AUDIT_FILE, l.slice(-5000).join('\n') + '\n'); } catch {}
-}, 6 * 3600000).unref();
 const eur = (n) => (n != null ? `${n} €` : '');
 function opSummary(op) {
   const d = op.data || {};
@@ -275,7 +275,7 @@ function adminInfo() {
   const ws = {};
   for (const c of clients) ws[c.user] = (ws[c.user] || 0) + 1;
   return {
-    server: { version: VERSION, node: process.version, startedAt: STARTED, uptime: now - STARTED, rss: process.memoryUsage().rss, seq: state.seq, wsTotal: clients.size },
+    server: { version: VERSION, storage: store.kind, sejour: store.sejour?.name || null, pendingWrites: store.pendingWrites(), node: process.version, startedAt: STARTED, uptime: now - STARTED, rss: process.memoryUsage().rss, seq: state.seq, wsTotal: clients.size },
     data: { photos: dirSize(PHOTOS), data: dirSize(DATA) },
     counts: { expenses: state.expenses.length, tournees: state.tournees.length, moments: state.moments.length, rdvs: state.rdvs.length, sos: state.sos.length },
     users: users.map((u) => ({ id: u.id, name: u.name, emoji: u.emoji, ...activity[u.id], ws: ws[u.id] || 0, push: (pushSubs[u.id] || []).length, lastPos: (positions[u.id] || []).at(-1)?.ts || null, points: (positions[u.id] || []).length })),
@@ -421,7 +421,8 @@ const server = http.createServer(async (req, res) => {
           const pt = { lat: b.lat, lon: b.lon, acc: b.acc || null, alt: b.alt || null, ts: Math.min(b.ts || Date.now(), Date.now()) };
           (positions[me] ||= []).push(pt);
           prunePositions(me);
-          save(5000);
+          store.appendPos(me, pt);
+          if (store.kind === 'json') save(5000); // en base, chaque point est déjà écrit
           broadcast({ type: 'pos', user: me, p: pt });
         }
         const since = Number(b.since || 0);
@@ -538,7 +539,6 @@ setInterval(archiveYesterday, 30 * 60e3);
 setTimeout(archiveYesterday, 5000);
 
 // ---------- Positions ----------
-const KEEP_MS = 48 * 3600e3;
 function prunePositions(user) {
   const cut = Date.now() - KEEP_MS;
   positions[user] = (positions[user] || []).filter((x) => x.ts > cut).slice(-2000);

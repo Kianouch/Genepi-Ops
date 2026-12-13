@@ -112,7 +112,7 @@ L'appli native (Sideloadly) envoie la position en arrière-plan ; la web app ajo
  Android (Capacitor)  ─┐
                        ├─ HTTPS + WebSocket ─ Cloudflare ─ Apache/nginx ─ Node (127.0.0.1:8787)
  iPhone (web app)     ─┘                                                     │
-                                                                             ├─ data/state.json, data/photos/
+                                                                             ├─ MariaDB (ou data/state.json), data/photos/
                                                                              ├─ Open-Meteo (bulletin)
                                                                              └─ GitHub Issues (logs)
 ```
@@ -123,7 +123,7 @@ L'appli native (Sideloadly) envoie la position en arrière-plan ; la web app ajo
 - **Arrière-plan Android** : plugin `background-geolocation` (service de premier plan) et HTTP natif pour l'envoi des positions, qui continue quand l'écran est éteint. Les événements manqués (RDV, SOS, alerte, tournée) reviennent dans la réponse à l'envoi de position et déclenchent une notification locale.
 - **Positions** : au plus une toutes les 2 minutes (un peu plus vite si on a bougé de plus de 150 m), gardées 48 h.
 - **Alerte d'immobilité** : vérifiée chaque minute par le serveur (20 min dans un rayon de 40 m, sur le domaine, hors appart, pendant les heures de ski).
-- **Stockage** : un fichier JSON écrit de façon atomique, et les photos en fichiers. Assez pour une poignée d'utilisateurs, zéro dépendance native.
+- **Stockage** : **MariaDB** (recommandé) ou, sans base configurée, un fichier JSON écrit de façon atomique. Les photos et le plan restent en fichiers. Voir [Base de données](#base-de-données-mariadb).
 
 ---
 
@@ -154,6 +154,32 @@ Variables possibles : `DOMAIN`, `BRANCH`, `DIR`, `PORT`, `CONFIG_SRC`.
 
 **Mise à jour** : `sudo genepi-update`. **Retour arrière** : `sudo genepi-rollback` (version précédente), `sudo genepi-rollback v0.1.15` (version précise), `sudo genepi-rollback --list`. Les données et la config ne bougent pas ; `genepi-update` repasse sur la dernière version. **Logs** : `journalctl -u genepi-ops -f`.
 
+### Base de données (MariaDB)
+
+Sur une machine où MariaDB tourne déjà : `sudo genepi-db-setup` (après un `genepi-update`). Le script `deploy/mariadb-setup.sh` :
+
+1. se connecte en root (socket, ou demande le mot de passe root de MariaDB) ;
+2. crée la base `genepi_ops` et l'utilisateur `'genepi_ops'@'localhost'` avec un mot de passe aléatoire et des droits **sur cette base seulement** : les autres bases et utilisateurs ne sont pas touchés ;
+3. arrête le service, sauvegarde `config.json` et `data/state.json` (copies datées `.avant-mariadb-…`), ajoute les blocs `db` et `sejour` à la config ;
+4. reprend les données du fichier dans la base (dans une transaction : tout ou rien) et redémarre. En cas d'échec, l'ancienne config est remise et le serveur repart sur le fichier.
+
+Relancer le script ne fait rien si la config a déjà un bloc `db`.
+
+**Modèle** : chaque donnée est rattachée à un **séjour** (table `sejours`, choisi par la clé `sejour` de la config), pour en enchaîner plusieurs sans mélanger les comptes.
+
+| Table | Contenu |
+|---|---|
+| `sejours` | Un séjour : `slug`, nom, dates |
+| `ops` | Journal de toutes les actions du séjour, dans l'ordre (`seq`) : la référence |
+| `snapshots` | Photo de l'état calculé toutes les 100 actions et à chaque arrêt (les 5 dernières) : au démarrage, on part de la dernière et on rejoue les actions suivantes |
+| `positions` | Tous les points GPS, sans limite de durée (le serveur n'en garde que 48 h en mémoire) |
+| `kv` | Petits états du serveur (achievements vus, stats archivées, rappels envoyés) ; `sejour_id = 0` pour les abonnements push |
+| `audit` | Journal de l'écran Admin |
+
+Le serveur travaille en mémoire et écrit dans la base en arrière-plan, dans l'ordre. Si la base ne répond plus, l'appli continue de marcher, les écritures attendent et repartent dès son retour (l'écran Admin affiche les écritures en attente). Un arrêt propre attend que tout soit écrit.
+
+**Revenir au fichier** : remettre la copie `config.json.avant-mariadb-…` et redémarrer. Ce qui a changé depuis la bascule n'est alors pas dans le fichier. Une version d'avant la 0.1.22 (`genepi-rollback`) ignore la base de la même façon.
+
 Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passent sans réglage. Une erreur **526** veut dire que le certificat d'origine n'est pas valide : voir `deploy/README-proxy.md`.
 
 ---
@@ -183,6 +209,8 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `customAchievements` | Achievements perso à base de règles, gardés hors du dépôt (voir ci-dessous) |
 | `planImage` | Chemin du plan des pistes (JPEG, par défaut `data/plan.jpg`). Image sous droits : jamais dans le dépôt |
 | `planSeeds` | Points de départ approximatifs du calage du plan (`[{ x, y, lat, lon, label }]`), utilisés tant qu'il y a moins de 3 points calés depuis l'appli |
+| `db` | Connexion MariaDB : `socketPath` (ou `host`/`port`), `user`, `password`, `database`. Absent : stockage dans `data/state.json`. Rempli par `genepi-db-setup` |
+| `sejour` | Séjour courant : `slug` (identifiant stable) et `name`. Changer de `slug` = repartir sur un séjour vierge, l'ancien reste en base |
 | `comptesCsv` | Chemin du tableur des comptes tenu à jour (par défaut `data/comptes.csv`) |
 
 ### Achievements perso (`customAchievements`)
@@ -262,10 +290,10 @@ Android : `npm run sync` puis ouvrir `android/` dans Android Studio. Capacitor 9
 ```
 src/            interface (main.js, api.js, native.js, log.js, ui.js, views/)
 shared/         réducteur et calculs communs téléphone/serveur
-server/         serveur Node (server.js, gen-config.js)
+server/         serveur Node (server.js, store.js pour le stockage, migrate-to-mariadb.js, gen-config.js)
 public/         icônes, manifeste, service worker
 android/        projet Capacitor Android
-deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
+deploy/         install.sh, mariadb-setup.sh, vhosts Apache/nginx, service systemd, config exemple
 .github/        workflow de compilation de l'APK
 ```
 
@@ -274,6 +302,14 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version).
+
+### 0.1.22 — 13 décembre 2026 à 4 h 04
+- 🗄️ **MariaDB** : le serveur peut stocker ses données dans MariaDB au lieu du fichier `data/state.json`, avec un modèle pensé pour **plusieurs séjours** (chaque donnée rattachée à un séjour). Voir [Base de données](#base-de-données-mariadb).
+  - Journal complet des actions + photos régulières de l'état : redémarrage rapide, rien de perdu après un crash (les actions depuis la dernière photo sont rejouées).
+  - Toutes les positions GPS sont gardées en base (plus seulement 48 h), pour des stats sur plusieurs séjours plus tard.
+  - Base injoignable : l'appli continue, les écritures attendent et repartent toutes seules. L'écran Admin affiche le stockage utilisé et les écritures en attente.
+  - Commande **`sudo genepi-db-setup`** : crée une base et un utilisateur dédiés (sans toucher aux autres bases), reprend les données du fichier, et revient en arrière tout seul en cas d'échec.
+  - Sans bloc `db` dans la config, rien ne change : le fichier JSON reste utilisé.
 
 ### 0.1.21 — 13 décembre 2026 à 3 h 51
 - ⚡ **Optimisations**, sans changement de fonctionnement :
