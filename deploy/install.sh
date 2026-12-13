@@ -151,8 +151,12 @@ fi
 say "Commande de mise à jour : genepi-update"
 cat > /usr/local/bin/genepi-update <<UPD
 #!/usr/bin/env bash
-# Met à jour Génépi Ops (relance le script d'installation depuis le dépôt).
-cp "$DIR/deploy/install.sh" /tmp/genepi-install.sh && exec bash /tmp/genepi-install.sh "\$@"
+# Met à jour Génépi Ops : récupère d'abord le dépôt, puis lance le script d'installation le plus RÉCENT
+# (avant, c'était celui de la version installée : les nouveautés du script n'arrivaient qu'à la mise à jour suivante).
+sudo -u "$APP_USER" HOME="$DIR" git -C "$DIR" fetch -q origin "$BRANCH" \\
+  && git -C "$DIR" show "origin/$BRANCH:deploy/install.sh" > /tmp/genepi-install.sh \\
+  || cp "$DIR/deploy/install.sh" /tmp/genepi-install.sh
+exec bash /tmp/genepi-install.sh "\$@"
 UPD
 chmod +x /usr/local/bin/genepi-update
 

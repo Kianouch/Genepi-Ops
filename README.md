@@ -303,6 +303,9 @@ deploy/         install.sh, mariadb-setup.sh, vhosts Apache/nginx, service syste
 
 Heures en heure de Paris (heure de publication de la version).
 
+### 0.1.23 — 13 décembre 2026 à 4 h 12
+- 🔧 `genepi-update` récupère le dépôt **avant** de lancer le script d'installation, et lance donc toujours le plus récent. Avant, il lançait celui de la version déjà installée : une nouvelle commande (comme `genepi-db-setup`) n'apparaissait qu'à la mise à jour suivante.
+
 ### 0.1.22 — 13 décembre 2026 à 4 h 04
 - 🗄️ **MariaDB** : le serveur peut stocker ses données dans MariaDB au lieu du fichier `data/state.json`, avec un modèle pensé pour **plusieurs séjours** (chaque donnée rattachée à un séjour). Voir [Base de données](#base-de-données-mariadb).
   - Journal complet des actions + photos régulières de l'état : redémarrage rapide, rien de perdu après un crash (les actions depuis la dernière photo sont rejouées).
