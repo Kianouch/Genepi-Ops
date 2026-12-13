@@ -4,6 +4,7 @@ import { genepiStats, presentOn, parisNow } from '../../shared/compute.js';
 import { shareFile, notify, currentPosition } from '../native.js';
 import { distM } from '../../shared/compute.js';
 import { achievementsOf } from '../../shared/achievements.js';
+import { lotoCard } from './loto.js';
 import { log } from '../log.js';
 
 export const KINDS = [
@@ -48,6 +49,7 @@ export function update() {
     h('div', { class: 'badges' }, ...BADGES.map((b) => h('div', { class: 'badge' },
       h('div', { class: 'big-emoji' }, b.emoji), h('b', {}, b.label),
       h('div', {}, badges[b.id].length ? badges[b.id].map(nameOf).join(', ') : '—'), h('small', {}, b.desc)))),
+    lotoCard(),
     h('div', { class: 'card' },
       h('h3', {}, 'Le compteur'),
       h('table', { class: 'tbl' },

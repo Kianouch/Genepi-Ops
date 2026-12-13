@@ -275,6 +275,13 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 
 Heures en heure de Paris (heure de publication de la version).
 
+### 0.1.19 — 13 décembre 2026 à 1 h 19
+- 🎱 **Loto Lose** (onglet Génépi) : tous les soirs vers 19 h au Celtic, on note le **podium des losers** (🥇 1er loser = le plus gros loser, 🥈 2e, 🥉 3e), avec un commentaire du soir.
+  - Podium de la dernière soirée en marches, classement général (1er loser = 3 pts de lose, 2e = 2, 3e = 1), nombre de 🥇🥈🥉 par pote, plus longue série de 1er loser d'affilée 🔥, historique modifiable.
+  - Notif à toute la bande quand le podium est posté.
+  - Rappel à 18 h 45 chaque soir du séjour (à partir du 2 janvier) : push web, et notif locale programmée sur Android.
+  - Réglable dans la config serveur : `lotoFrom`, `lotoUntil`, `lotoTime`, `lotoRemind`, `lotoPlace`.
+
 ### 0.1.18 — 12 décembre 2026 à 20 h 23
 - 🍏📲 **iPhone en duo natif + web app** sur le même compte : l'appli native s'occupe du GPS en arrière-plan, la web app de l'écran d'accueil reçoit les push.
   - La web app coupe son GPS quand l'appli native du même compte a donné signe de vie depuis moins de 36 h (« 📱 Ta position vient de ton appli iPhone »).

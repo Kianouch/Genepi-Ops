@@ -33,7 +33,15 @@ const settings = {
   githubRepo: cfg.githubRepo || 'Kianouch/Genepi-Ops',
   achievementNames: cfg.achievementNames || {}, // renommages perso (id -> nom), hors dépôt
   customAchievements: cfg.customAchievements || [], // achievements perso (règles), hors dépôt
-  admins: cfg.admins || [users[0]?.id], // seuls eux calibrent les bars
+  admins: cfg.admins || [users[0]?.id],
+  // Loto Lose : tous les soirs vers 19 h au Celtic pendant le séjour (rappel à 18 h 45).
+  loto: {
+    from: cfg.lotoFrom || '2027-01-02',
+    until: cfg.lotoUntil || users.map((u) => u.until).filter(Boolean).sort().at(-1) || '2027-01-12',
+    time: cfg.lotoTime || '19:00',
+    remind: cfg.lotoRemind || '18:45',
+    place: cfg.lotoPlace || 'Celtic'
+  }, // seuls eux calibrent les bars
   // Plan des pistes (image hors dépôt, déposée dans data/plan.jpg) et points de départ approximatifs du calage.
   plan: {
     seeds: cfg.planSeeds || [
@@ -128,6 +136,7 @@ function notifText(op) {
     case 'rdv.add': return { title: `📍 RDV ${d.place}`, body: `${nameOf(d.by)} : rendez-vous à ${d.time}` };
     case 'sos.add': return { title: `🆘 SOS ${nameOf(d.user)}`, body: 'Ouvre l\'appli pour voir sa position', urgent: true };
     case 'alert.add': return { title: `⚠️ ${nameOf(d.user)} ne bouge plus`, body: 'Immobile depuis 20 min sur le domaine. Chute ou pause bar ?', urgent: true };
+    case 'loto.set': return { title: '🎱 Loto Lose : le podium des losers', body: (d.podium || []).map((u, i) => `${['🥇', '🥈', '🥉'][i]} ${nameOf(u)}`).join('  ') };
     case 'tournee.start': return { title: d.kind === 'fat' ? '🍺 Tournée de Fart !' : d.kind === 'biere' ? `🍻 Tournée de bière${d.venue ? ' au ' + d.venue : ''} !` : '🥃 Tournée !', body: `${nameOf(d.by)} lance une tournée, sortez les verres` };
   }
   return null;
@@ -221,6 +230,8 @@ function opSummary(op) {
     case 'alert.ack': return 'alerte vue';
     case 'check.set': return `checklist : ${d.item} ${d.value ? '✓' : '✗'}`;
     case 'venue.set': return `bar calibré : ${d.name}`;
+    case 'loto.set': return `Loto Lose du ${d.date} : ${(d.podium || []).map(nameOf).join(' > ')}`;
+    case 'loto.del': return `Loto Lose du ${d.date} effacé`;
     case 'plan.point': return `plan calé : ${d.label || 'point'} (${d.lat?.toFixed?.(5)}, ${d.lon?.toFixed?.(5)})`;
     case 'plan.del': return 'point de calage du plan supprimé';
     case 'risk.set': return `risque avalanche ${d.date} : ${d.value}`;
@@ -595,6 +606,17 @@ async function refreshBulletin() {
 }
 refreshBulletin();
 setInterval(refreshBulletin, 30 * 60e3);
+
+// Rappel du Loto Lose (push web) ; les Android programment leur notif locale eux-mêmes.
+setInterval(() => {
+  const { date, hour, minute } = parisNow();
+  const L = settings.loto;
+  const [rh, rm] = L.remind.split(':').map(Number);
+  if (date >= L.from && date <= L.until && hour === rh && minute >= rm && minute < rm + 5 && meta.lotoSent !== date) {
+    meta.lotoSent = date; save();
+    pushTo(null, { title: `🎱 Loto Lose à ${L.time.replace(':', ' h ')} au ${L.place} !`, body: 'Inratable. Qui sera le roi des losers ce soir ?' });
+  }
+}, 60e3);
 
 // Push de 8 h (iPhone). Les Android programment leur notif locale eux-mêmes.
 setInterval(() => {

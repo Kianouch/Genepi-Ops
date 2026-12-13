@@ -2,7 +2,7 @@ import './log.js';
 import './style.css';
 import { h, sheet, toast, ago } from './ui.js';
 import { session, store, subscribe, connect, refresh, flush, login, req, onEvent, dispatch, nameOf, isNative, serverNow } from './api.js';
-import { setupNotifications, notifyOp, checkUpdate, scheduleMorning, onResume, APP_VERSION, enableWebPush } from './native.js';
+import { setupNotifications, notifyOp, checkUpdate, scheduleMorning, scheduleLoto, onResume, APP_VERSION, enableWebPush } from './native.js';
 import { log } from './log.js';
 import * as radar from './views/radar.js';
 import * as comptes from './views/comptes.js';
@@ -75,6 +75,7 @@ function start() {
   plus.mount(panes.plus, { onShowOnMap: (lat, lon) => { select('radar'); radar.focus(lat, lon); } });
   select(current);
 
+  let lastLoto = null;
   let lastBulletin = null;
   subscribe(() => {
     for (const t of TABS) t.view.update();
@@ -83,6 +84,8 @@ function start() {
     status.textContent = store.online ? '' : ' · hors ligne';
     renderBanners(banner);
     if (store.bulletin && store.bulletin.updated !== lastBulletin) { lastBulletin = store.bulletin.updated; scheduleMorning(store.bulletin); }
+    const lk = JSON.stringify([store.settings.loto, store.pushOn]);
+    if (store.settings.loto && lk !== lastLoto) { lastLoto = lk; scheduleLoto(); }
   });
   genepi.watchTournees(); // marque les vieilles tournées comme vues
   onEvent(notifyOp);

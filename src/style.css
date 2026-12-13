@@ -149,3 +149,14 @@ body.sun .chip.on { background: #1b7a1b; color: #fff; border-color: #1b7a1b; }
 body.sun .sheet { background: #fff; color: #000; }
 body.sun small { font-size: 16px; }
 body.sun main { padding-bottom: calc(110px + var(--safe-bottom)); }
+/* Loto Lose : podium des losers */
+.loto-podium { display: flex; align-items: flex-end; justify-content: center; gap: 8px; margin: 10px 0 6px; }
+.loto-podium .lp { flex: 1; max-width: 120px; text-align: center; }
+.loto-podium .lp-who { font-weight: 800; font-size: 15px; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loto-podium .lp-step { border-radius: 10px 10px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 8px; color: #0b1a0f; }
+.loto-podium .lp-step span { font-size: 28px; }
+.loto-podium .lp-step small { color: #0b1a0f; font-weight: 700; font-size: 12px; }
+.loto-podium .lp1 .lp-step { height: 110px; background: var(--gold); }
+.loto-podium .lp2 .lp-step { height: 80px; background: #cfd8dc; }
+.loto-podium .lp3 .lp-step { height: 60px; background: #d7a36a; }
+.loto details { margin-top: 8px; } .loto summary { color: var(--muted); padding: 6px 0; }

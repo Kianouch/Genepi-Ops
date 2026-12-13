@@ -31,6 +31,7 @@ export function emptyState() {
     alerts: [],
     checklist: {},
     risk: {},
+    loto: {}, // date -> { podium: [1er loser, 2e, 3e], note, by, ts } : Loto Lose du soir au Celtic
     planPoints: {}, // id -> { x, y, lat, lon, label, by, ts } : calage du plan des pistes
     venues: {} // nom du bar -> { lat, lon, by, ts } (calibré depuis l'appli)
   };
@@ -110,6 +111,12 @@ export function apply(state, op) {
       mine[d.item] = !!d.value;
       break;
     }
+    case 'loto.set':
+      (state.loto ||= {})[d.date] = { podium: (d.podium || []).slice(0, 3), note: d.note || '', by: d.by, ts: d.ts };
+      break;
+    case 'loto.del':
+      if (state.loto) delete state.loto[d.date];
+      break;
     case 'plan.point':
       (state.planPoints ||= {})[d.id] = { x: d.x, y: d.y, lat: d.lat, lon: d.lon, label: d.label || '', by: d.by, ts: d.ts };
       break;
@@ -129,4 +136,4 @@ export function apply(state, op) {
 }
 
 // Ops qui méritent une notification aux autres.
-export const NOTIFY_TYPES = new Set(['rdv.add', 'sos.add', 'alert.add', 'tournee.start']);
+export const NOTIFY_TYPES = new Set(['rdv.add', 'sos.add', 'alert.add', 'tournee.start', 'loto.set']);

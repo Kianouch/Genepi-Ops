@@ -124,6 +124,7 @@ export function notifyOp(op) {
     case 'rdv.add': return notify(`📍 RDV ${d.place}`, `${nameOf(d.by)} : rendez-vous à ${d.time}`);
     case 'sos.add': return notify(`🆘 SOS ${nameOf(d.user)}`, 'Ouvre le radar pour voir sa position', { urgent: true });
     case 'alert.add': return notify(`⚠️ ${nameOf(d.user)} ne bouge plus`, 'Immobile depuis 20 min. Chute ou pause bar ?', { urgent: true });
+    case 'loto.set': return notify('🎱 Loto Lose : le podium des losers', (d.podium || []).map((u, i) => `${['🥇', '🥈', '🥉'][i]} ${nameOf(u)}`).join('  '));
     case 'tournee.start': return; // géré par l'écran de tournée
   }
 }
@@ -298,4 +299,30 @@ export async function deviceInfo() {
 export function onResume(fn) {
   if (isNative) App.addListener('resume', fn);
   else document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && fn());
+}
+
+// Rappels locaux du Loto Lose (Android, et iPhone natif sans push web) : un par soir du séjour.
+export async function scheduleLoto() {
+  if (!isNative) return;
+  const L = store.settings.loto;
+  if (!L) return;
+  const ids = Array.from({ length: 40 }, (_, i) => ({ id: 900 + i }));
+  try { await LocalNotifications.cancel({ notifications: ids }); } catch {}
+  if (store.pushOn) return; // le push du serveur s'en charge
+  const [rh, rm] = L.remind.split(':').map(Number);
+  const out = [];
+  for (let d = L.from, i = 0; d <= L.until && i < 40; i++) {
+    const [y, m, j] = d.split('-').map(Number);
+    const at = new Date(Date.UTC(y, m - 1, j, rh, rm)); // heure de Paris : corrigée ci-dessous
+    at.setTime(at.getTime() - parisOffsetMs(at));
+    if (at > new Date()) out.push({ id: 900 + i, title: `🎱 Loto Lose à ${L.time.replace(':', ' h ')} au ${L.place} !`, body: 'Inratable. Qui sera le roi des losers ce soir ?', channelId: 'bande', schedule: { at, allowWhileIdle: true } });
+    const nx = new Date(Date.UTC(y, m - 1, j + 1)); d = nx.toISOString().slice(0, 10);
+  }
+  if (out.length) { try { await LocalNotifications.schedule({ notifications: out }); } catch (e) { log('warn', 'rappels loto', e); } }
+}
+function parisOffsetMs(date) {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(date);
+  const g = Object.fromEntries(p.map((x) => [x.type, x.value]));
+  const asUTC = Date.UTC(+g.year, +g.month - 1, +g.day, +g.hour % 24, +g.minute);
+  return asUTC - date.getTime();
 }

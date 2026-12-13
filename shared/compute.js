@@ -200,3 +200,21 @@ export function skiStats(points, domain) {
   out.minutes = Math.round(out.minutes);
   return out;
 }
+
+// ---------- Loto Lose : podium des losers du soir ----------
+// 1er loser = 3 points de lose, 2e = 2, 3e = 1. Plus on a de points, plus on est loser.
+export function lotoStats(state, users) {
+  const days = Object.entries(state.loto || {}).sort(([a], [b]) => a.localeCompare(b));
+  const s = Object.fromEntries(users.map((u) => [u.id, { places: [0, 0, 0], points: 0, streak: 0, bestStreak: 0 }]));
+  for (const [, d] of days) {
+    (d.podium || []).forEach((u, i) => { if (s[u]) { s[u].places[i]++; s[u].points += 3 - i; } });
+    for (const u of users) {
+      const first = d.podium?.[0] === u.id;
+      s[u.id].streak = first ? s[u.id].streak + 1 : 0;
+      s[u.id].bestStreak = Math.max(s[u.id].bestStreak, s[u.id].streak);
+    }
+  }
+  const ranking = users.map((u) => ({ id: u.id, ...s[u.id] }))
+    .sort((a, b) => b.points - a.points || b.places[0] - a.places[0] || b.places[1] - a.places[1]);
+  return { days, stats: s, ranking, last: days.at(-1) || null };
+}
