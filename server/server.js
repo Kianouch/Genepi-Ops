@@ -81,9 +81,15 @@ function saveNow() {
   fs.fsyncSync(fd); fs.closeSync(fd); // vraiment sur le disque avant de remplacer l'ancien fichier
   fs.renameSync(tmp, STATE_FILE);
 }
-function save() {
+// Écriture groupée : 0,5 s après une action, 5 s après une simple position GPS (le fichier pèse surtout par les positions,
+// inutile de le réécrire avec fsync à chaque point). Un arrêt propre écrit tout de suite ce qui attend.
+let saveDue = 0;
+function save(ms = 500) {
+  const due = Date.now() + ms;
+  if (saveTimer && saveDue <= due) return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveNow, 500);
+  saveDue = due;
+  saveTimer = setTimeout(saveNow, ms);
 }
 // Arrêt propre (genepi-update, redémarrage, reboot) : on écrit ce qui est en attente avant de partir.
 let stopping = false;
@@ -117,16 +123,15 @@ function auth(req, url) {
 if (cfg.vapid) webpush.setVapidDetails('mailto:' + (cfg.vapid.contact || 'genepi@example.com'), cfg.vapid.publicKey, cfg.vapid.privateKey);
 async function pushTo(exceptUser, payload) {
   if (!cfg.vapid) return;
-  for (const [user, subs] of Object.entries(pushSubs)) {
-    if (user === exceptUser) continue;
-    for (const sub of [...subs]) {
-      try { await webpush.sendNotification(sub, JSON.stringify(payload)); }
-      catch (e) {
-        if (e.statusCode === 404 || e.statusCode === 410) { pushSubs[user] = subs.filter((s) => s.endpoint !== sub.endpoint); save(); }
-        else log('push', e.statusCode || e.message);
-      }
+  const body = JSON.stringify(payload);
+  // Tous les téléphones en parallèle : un service de push lent ne retarde plus les autres.
+  await Promise.all(Object.entries(pushSubs).filter(([user]) => user !== exceptUser).flatMap(([user, subs]) => subs.map(async (sub) => {
+    try { await webpush.sendNotification(sub, body); }
+    catch (e) {
+      if (e.statusCode === 404 || e.statusCode === 410) { pushSubs[user] = (pushSubs[user] || []).filter((s) => s.endpoint !== sub.endpoint); save(); }
+      else log('push', e.statusCode || e.message);
     }
-  }
+  })));
 }
 
 const nameOf = (id) => users.find((u) => u.id === id)?.name || id;
@@ -153,7 +158,7 @@ function commit(op, fromUser) {
   broadcast({ type: 'op', ...entry });
   if (fromUser !== undefined) audit('op', fromUser || 'serveur', opSummary(op));
   if (/^(expense|tournee)\./.test(op.type)) writeComptes();
-  checkAchievements(); // les achievements perso portent aussi sur dépenses, moments, RDV, SOS
+  scheduleAchievements(); // les achievements perso portent aussi sur dépenses, moments, RDV, SOS
   if (NOTIFY_TYPES.has(op.type)) {
     const n = notifText(op);
     if (n) pushTo(op.type === 'alert.add' ? null : fromUser, { ...n, seq: state.seq });
@@ -164,20 +169,31 @@ function commit(op, fromUser) {
 // ---------- Achievements : push web (iPhone) à chaque déblocage ----------
 const achNow = () => Object.fromEntries(Object.entries(unlockedMap(state, users, settings.customAchievements)).map(([u, set]) => [u, [...set]]));
 if (!meta.ach) { meta.ach = achNow(); save(); }
+// Un lot de 50 ops hors ligne = un seul recalcul, juste après le lot.
+let achPending = false;
+function scheduleAchievements() {
+  if (achPending) return;
+  achPending = true;
+  setImmediate(() => { achPending = false; checkAchievements(); });
+}
 function checkAchievements() {
   const now = achNow();
+  let defs = null;
+  let changed = false;
   for (const [u, ids] of Object.entries(now)) {
     const before = new Set(meta.ach[u] || []);
+    if (before.size !== ids.length) changed = true;
     for (const id of ids) {
       if (before.has(id)) continue;
-      const a0 = allAchievements(settings.customAchievements).find((x) => x.id === id);
+      changed = true;
+      const a0 = (defs ||= allAchievements(settings.customAchievements)).find((x) => x.id === id);
       if (!a0) continue;
       const a = { ...a0, name: settings.achievementNames[id] || a0.name };
       log('achievement', u, id);
       pushTo(null, { title: `${a.emoji} ${a.name} !`, body: `${nameOf(u)} débloque « ${a.name} » : ${a.desc.toLowerCase()}` });
     }
   }
-  meta.ach = now; save();
+  if (changed) { meta.ach = now; save(); }
 }
 
 // ---------- Tableur des comptes (sur le serveur, ouvrable dans Excel / LibreOffice) ----------
@@ -292,6 +308,14 @@ function readBody(req, limit = 1e6) {
     req.on('error', reject);
   });
 }
+// Image envoyée en flux (sans bloquer le serveur pendant la lecture d'un gros fichier).
+function sendFile(res, fp, cache, missing) {
+  fs.stat(fp, (err, st) => {
+    if (err || !st.isFile()) return send(res, 404, { error: missing });
+    res.writeHead(200, { ...CORS, 'Content-Type': 'image/jpeg', 'Content-Length': st.size, 'Cache-Control': cache });
+    fs.createReadStream(fp).on('error', () => res.destroy()).pipe(res);
+  });
+}
 const json = async (req) => JSON.parse((await readBody(req)).toString('utf8') || '{}');
 
 function publicState() {
@@ -397,7 +421,7 @@ const server = http.createServer(async (req, res) => {
           const pt = { lat: b.lat, lon: b.lon, acc: b.acc || null, alt: b.alt || null, ts: Math.min(b.ts || Date.now(), Date.now()) };
           (positions[me] ||= []).push(pt);
           prunePositions(me);
-          save();
+          save(5000);
           broadcast({ type: 'pos', user: me, p: pt });
         }
         const since = Number(b.since || 0);
@@ -409,20 +433,12 @@ const server = http.createServer(async (req, res) => {
         if (!state.tournees.find((t) => t.id === id)) return send(res, 404, { error: 'tournée inconnue' });
         const buf = await readBody(req, 8e6);
         const file = `${id.replace(/[^a-zA-Z0-9_-]/g, '')}_${me}.jpg`;
-        fs.writeFileSync(path.join(PHOTOS, file), buf);
+        await fs.promises.writeFile(path.join(PHOTOS, file), buf);
         commit({ opId: 'photo-' + file + '-' + Date.now(), type: 'tournee.photo', data: { id, user: me, file } }, me);
         return send(res, 200, { ok: true, file });
       }
-      if (p === '/api/plan.jpg') {
-        if (!fs.existsSync(PLAN_IMG)) return send(res, 404, { error: 'pas de plan' });
-        return send(res, 200, fs.readFileSync(PLAN_IMG), { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
-      }
-      if (p.startsWith('/api/photos/')) {
-        const file = path.basename(p);
-        const fp = path.join(PHOTOS, file);
-        if (!fs.existsSync(fp)) return send(res, 404, { error: 'absente' });
-        return send(res, 200, fs.readFileSync(fp), { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000' });
-      }
+      if (p === '/api/plan.jpg') return sendFile(res, PLAN_IMG, 'private, max-age=86400', 'pas de plan');
+      if (p.startsWith('/api/photos/')) return sendFile(res, path.join(PHOTOS, path.basename(p)), 'private, max-age=31536000', 'absente');
       if (p === '/api/push/subscribe' && req.method === 'POST') {
         const { subscription } = await json(req);
         if (subscription?.endpoint) {

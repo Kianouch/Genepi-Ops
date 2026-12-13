@@ -37,14 +37,17 @@ function changed() {
   });
   saveCache();
 }
-let cacheTimer;
-function saveCache() {
-  clearTimeout(cacheTimer);
-  cacheTimer = setTimeout(() => {
-    const { online, ...rest } = store;
-    LS.set('cache', rest);
-  }, 400);
+// Cache local : écrit au plus toutes les 1,5 s (les positions arrivent en continu), et tout de suite quand l'appli passe en fond.
+let cacheTimer = null;
+function writeCache() {
+  clearTimeout(cacheTimer); cacheTimer = null;
+  const { online, ...rest } = store;
+  LS.set('cache', rest);
 }
+function saveCache() {
+  if (!cacheTimer) cacheTimer = setTimeout(writeCache, 1500);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && cacheTimer) writeCache(); });
 
 const eventHandlers = new Set();
 export const onEvent = (fn) => eventHandlers.add(fn);

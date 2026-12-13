@@ -1,7 +1,7 @@
 import './log.js';
 import './style.css';
 import { h, sheet, toast, ago } from './ui.js';
-import { session, store, subscribe, connect, refresh, flush, login, req, onEvent, dispatch, nameOf, isNative, serverNow } from './api.js';
+import { session, store, subscribe, connect, refresh, flush, login, req, onEvent, dispatch, pendingCount, nameOf, isNative, serverNow } from './api.js';
 import { setupNotifications, notifyOp, checkUpdate, scheduleMorning, scheduleLoto, onResume, APP_VERSION, enableWebPush } from './native.js';
 import { log } from './log.js';
 import * as radar from './views/radar.js';
@@ -51,6 +51,9 @@ function toggleSun() {
   toast(on ? '☀️ Mode plein soleil' : '🌙 Mode normal');
 }
 const panes = {};
+// Seul l'onglet affiché est redessiné ; les autres le seront quand on les ouvre.
+const dirty = new Set();
+function render(id) { dirty.delete(id); TABS.find((t) => t.id === id).view.update(); }
 
 function start() {
   const banner = h('div', { class: 'banners' });
@@ -73,14 +76,21 @@ function start() {
   genepi.mount(panes.genepi);
   bulletin.mount(panes.bulletin);
   plus.mount(panes.plus, { onShowOnMap: (lat, lon) => { select('radar'); radar.focus(lat, lon); } });
+  for (const t of TABS) dirty.add(t.id); // premier rendu depuis le cache local
   select(current);
 
   let lastLoto = null;
   let lastBulletin = null;
+  let lastState = null, lastSeq = -1, lastPending = -1;
   subscribe(() => {
-    for (const t of TABS) t.view.update();
+    for (const t of TABS) dirty.add(t.id);
+    render(current);
     genepi.watchTournees();
-    watchAchievements();
+    // Les achievements ne bougent qu'avec l'état partagé (pas à chaque position GPS reçue).
+    if (store.state !== lastState || store.state.seq !== lastSeq || pendingCount() !== lastPending) {
+      lastState = store.state; lastSeq = store.state.seq; lastPending = pendingCount();
+      watchAchievements();
+    }
     status.textContent = store.online ? '' : ' · hors ligne';
     renderBanners(banner);
     if (store.bulletin && store.bulletin.updated !== lastBulletin) { lastBulletin = store.bulletin.updated; scheduleMorning(store.bulletin); }
@@ -97,13 +107,14 @@ function start() {
   checkUpdate();
   setTimeout(iphoneWebOnboarding, 2500);
   onResume(() => { refresh().catch(() => {}); flush(); });
-  setInterval(() => radar.update(), 60e3); // rafraîchit les "il y a X min"
+  setInterval(() => { if (current === 'radar') radar.update(); else dirty.add('radar'); }, 60e3); // rafraîchit les "il y a X min"
 }
 
 function select(id) {
   current = id;
   localStorage.setItem('genepi.tab', id);
   for (const t of TABS) panes[t.id].hidden = t.id !== id;
+  if (dirty.has(id)) render(id);
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
   if (id === 'radar') radar.show();
   window.scrollTo(0, 0);

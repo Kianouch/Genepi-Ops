@@ -275,6 +275,15 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 
 Heures en heure de Paris (heure de publication de la version).
 
+### 0.1.21 — 13 décembre 2026 à 3 h 51
+- ⚡ **Optimisations**, sans changement de fonctionnement :
+  - Appli : seul l'onglet affiché est redessiné quand quelque chose bouge ; les autres se mettent à jour à l'ouverture. Avant, chaque position GPS reçue redessinait les 5 onglets.
+  - Appli : les achievements ne sont recalculés que quand l'état partagé change (plus à chaque position GPS). Cache local écrit au plus toutes les 1,5 s, et tout de suite quand l'appli passe en fond.
+  - Heure de Paris : formateur créé une seule fois (stats de ski environ 10 fois plus rapides à calculer).
+  - Serveur : une simple position GPS déclenche la sauvegarde 5 s plus tard au lieu de 0,5 s (le fichier d'état est réécrit avec fsync bien moins souvent) ; un arrêt propre écrit toujours tout.
+  - Serveur : achievements recalculés une fois par lot d'actions (et plus une fois par action), sauvegarde seulement s'ils changent.
+  - Serveur : push web envoyés à tous les téléphones en parallèle ; plan des pistes et photos envoyés en flux, sans bloquer le serveur.
+
 ### 0.1.20 — 13 décembre 2026 à 1 h 28
 - 🎱 Loto Lose : **podium inversé**. Le 1er loser (le grand perdant) est sur la marche la plus basse, le 3e loser (le presque gagnant) sur la plus haute, de gauche à droite. Les points ne changent pas.
 

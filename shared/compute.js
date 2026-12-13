@@ -155,9 +155,12 @@ export function addDays(date, n) {
 }
 
 // Date du jour à Paris (YYYY-MM-DD) et heure décimale.
+// Formateur créé une seule fois : en construire un à chaque appel coûte cher (stats = des milliers de points).
+let parisFmt;
 export function parisNow(ts = Date.now()) {
-  const f = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
-  const p = Object.fromEntries(f.formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
+  parisFmt ||= new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  const p = {};
+  for (const x of parisFmt.formatToParts(new Date(ts))) p[x.type] = x.value;
   const hour = Number(p.hour === '24' ? 0 : p.hour);
   return { date: `${p.year}-${p.month}-${p.day}`, hour, minute: Number(p.minute), h: hour + Number(p.minute) / 60 };
 }
