@@ -6,6 +6,7 @@ import { lotoStats, parisNow, presentOn } from '../../shared/compute.js';
 const MEDALS = ['🥇', '🥈', '🥉'];
 const RANKS = ['1er loser', '2e loser', '3e loser'];
 
+// Podium inversé : de gauche à droite, du grand perdant (marche la plus basse) au presque gagnant (la plus haute).
 export function lotoCard() {
   const L = store.settings.loto || { from: '2027-01-02', time: '19:00', place: 'Celtic' };
   const { days, ranking, last } = lotoStats(store.state, store.users);
@@ -23,7 +24,7 @@ export function lotoCard() {
     h('h3', {}, `🎱 Loto Lose · ${L.place}, vers ${L.time.replace(':', ' h ')}`),
     started ? null : h('p', { class: 'muted' }, `Premier tirage le ${dayLabel(L.from)}. Inratable.`),
     last ? h('small', { class: 'muted' }, `Podium des losers · ${dayLabel(last[0])}${last[1].note ? ' · ' + last[1].note : ''}`) : null,
-    last ? h('div', { class: 'loto-podium' }, col(1), col(0), col(2)) : h('p', { class: 'muted' }, 'Pas encore de podium. Allez perdre.'),
+    last ? h('div', { class: 'loto-podium' }, col(0), col(1), col(2)) : h('p', { class: 'muted' }, 'Pas encore de podium. Allez perdre.'),
     h('button', { class: 'btn gold', onclick: () => editSheet(today) }, tonight ? '✏️ Corriger le podium de ce soir' : '🎱 Noter le podium de ce soir'),
     days.length ? h('table', { class: 'tbl' },
       h('tr', {}, h('th', {}, ''), h('th', {}, '🥇'), h('th', {}, '🥈'), h('th', {}, '🥉'), h('th', {}, 'Lose'), h('th', {}, 'Série')),

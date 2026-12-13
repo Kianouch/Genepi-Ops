@@ -275,6 +275,9 @@ deploy/         install.sh, vhosts Apache/nginx, service systemd, config exemple
 
 Heures en heure de Paris (heure de publication de la version).
 
+### 0.1.20 — 13 décembre 2026 à 1 h 28
+- 🎱 Loto Lose : **podium inversé**. Le 1er loser (le grand perdant) est sur la marche la plus basse, le 3e loser (le presque gagnant) sur la plus haute, de gauche à droite. Les points ne changent pas.
+
 ### 0.1.19 — 13 décembre 2026 à 1 h 19
 - 🎱 **Loto Lose** (onglet Génépi) : tous les soirs vers 19 h au Celtic, on note le **podium des losers** (🥇 1er loser = le plus gros loser, 🥈 2e, 🥉 3e), avec un commentaire du soir.
   - Podium de la dernière soirée en marches, classement général (1er loser = 3 pts de lose, 2e = 2, 3e = 1), nombre de 🥇🥈🥉 par pote, plus longue série de 1er loser d'affilée 🔥, historique modifiable.
