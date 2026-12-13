@@ -21,7 +21,7 @@ export function lotoCard() {
       h('div', { class: 'lp-step' }, h('span', {}, MEDALS[i]), h('small', {}, RANKS[i])));
   };
   return h('div', { class: 'card loto' },
-    h('h3', {}, `🎱 Loto Lose · ${L.place}, vers ${L.time.replace(':', ' h ')}`),
+    h('h3', {}, `Loto Lose · ${L.place}, vers ${L.time.replace(':', ' h ')}`),
     started ? null : h('p', { class: 'muted' }, `Premier tirage le ${dayLabel(L.from)}. Inratable.`),
     last ? h('small', { class: 'muted' }, `Podium des losers · ${dayLabel(last[0])}${last[1].note ? ' · ' + last[1].note : ''}`) : null,
     last ? h('div', { class: 'loto-podium' }, col(0), col(1), col(2)) : h('p', { class: 'muted' }, 'Pas encore de podium. Allez perdre.'),

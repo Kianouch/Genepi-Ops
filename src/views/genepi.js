@@ -6,6 +6,7 @@ import { distM } from '../../shared/compute.js';
 import { achievementsOf } from '../../shared/achievements.js';
 import { lotoCard } from './loto.js';
 import { log } from '../log.js';
+import { icon } from '../icons.js';
 
 export const KINDS = [
   { id: 'genepi', emoji: '🥃', label: 'Génépi' },
@@ -59,9 +60,9 @@ export function update() {
     achievementsCard(),
     h('h3', {}, 'Les tournées'),
     tournees.length ? null : h('p', { class: 'muted' }, 'Aucune tournée. Inadmissible.'),
-    ...tournees.map((t) => h('div', { class: 'item', onclick: () => details(t) },
+    tournees.length ? h('div', { class: 'list' }, ...tournees.map((t) => h('div', { class: 'item', onclick: () => details(t) },
       h('div', { class: 'thumbs' }, ...(t.for || []).map((u) => t.photos?.[u] ? authImg(t.photos[u]) : h('span', { class: 'nophoto' }, '🥃'))),
-      h('div', { class: 'grow' }, h('b', {}, `${kindOf(t).emoji} Tournée n°${t.num} · ${kindOf(t).label}`), h('small', {}, `${dayLabel(t.date)} ${hhmm(t.at || t.ts)} · ${t.payer ? 'payée par ' + nameOf(t.payer) : 'payeur ?'}${t.price ? ' · ' + euros(t.price) : ''}`))))
+      h('div', { class: 'grow' }, h('b', {}, `${kindOf(t).emoji} Tournée n°${t.num} · ${kindOf(t).label}`), h('small', {}, `${dayLabel(t.date)} ${hhmm(t.at || t.ts)} · ${t.payer ? 'payée par ' + nameOf(t.payer) : 'payeur ?'}${t.price ? ' · ' + euros(t.price) : ''}`))))) : null
   );
 }
 
@@ -245,7 +246,7 @@ function achievementsCard() {
   const hidden = rows.length - known.length;
   const shown = achOpen ? known : known.slice(0, 5);
   return h('div', { class: 'card ach-list' },
-    h('h3', {}, `🏅 Achievements · ${mineDone}/${all.length} pour toi`),
+    h('h3', {}, `Achievements · ${mineDone}/${all.length} pour toi`),
     known.length ? null : h('p', { class: 'muted' }, 'Rien de débloqué pour l\'instant. Il y en a ' + all.length + ' à trouver. Aucun indice. Buvez.'),
     ...shown.map(({ a, who }) => h('div', { class: 'item ' + (who.some((u) => u.id === store.me) ? 'done' : 'locked') },
       h('span', { class: 'emoji' }, a.emoji),

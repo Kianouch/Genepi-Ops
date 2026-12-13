@@ -9,9 +9,22 @@ import { VENUES } from './genepi.js';
 import { uid } from '../ui.js';
 import { openAdmin, isAdmin } from './admin.js';
 import { startPlanCalibration, planPoints } from './radar.js';
+import { icon } from '../icons.js';
+import { THEMES, themePref, setTheme, sunMode, setSun } from '../theme.js';
 
 let root, goRadar;
 export function mount(el, { onShowOnMap }) { root = el; goRadar = onShowOnMap; update(); }
+
+// Ligne de menu : pastille d'icône, titre, sous-titre, chevron (ou élément à droite).
+function rowLink({ ic, tone = '', title, sub, onclick, href, right, cls = '' }) {
+  return h(href ? 'a' : 'button', { class: 'row-link ' + cls, onclick, href },
+    h('span', { class: 'row-ic ' + tone }, icon(ic, 20)),
+    h('span', { class: 'row-text' }, h('b', {}, title), sub ? h('small', {}, sub) : null),
+    right !== undefined ? right : h('span', { class: 'chev' }, icon('chevron', 18)));
+}
+function switchEl(checked, onchange) {
+  return h('label', { class: 'switch', onclick: (e) => e.stopPropagation() }, h('input', { type: 'checkbox', checked, onchange: (e) => onchange(e.target.checked) }), h('i'));
+}
 
 export function update() {
   if (!root) return;
@@ -19,70 +32,115 @@ export function update() {
   const day = store.state.checklist[today] || {};
   const mine = day[store.me] || {};
   const phones = store.settings.phones || [{ label: 'Urgences', number: '112' }];
+  const me = store.users.find((u) => u.id === store.me);
 
   const moments = [...store.state.moments].sort((a, b) => b.ts - a.ts);
   const byDate = {};
   for (const m of moments) (byDate[m.date] ||= []).push(m);
+  const done = CHECK_ITEMS.filter((it) => mine[it.id]).length;
+  const why = sharing.on ? 'Les potes te voient sur le radar' : 'Tu es invisible sur le radar';
 
-  fill(root, 
+  fill(root,
+    h('h3', {}, 'Sécurité'),
     h('div', { class: 'card' },
-      h('h3', {}, "🏔️ Checklist hors-piste d'aujourd'hui"),
+      h('div', { class: 'row', style: { justifyContent: 'space-between', marginBottom: '4px' } },
+        h('b', {}, "Checklist hors-piste du jour"), h('span', { class: 'tag' }, `${done}/${CHECK_ITEMS.length}`)),
       ...CHECK_ITEMS.map((it) => h('label', { class: 'check' },
         h('input', { type: 'checkbox', checked: !!mine[it.id], onchange: (e) => dispatch('check.set', { date: today, user: store.me, item: it.id, value: e.target.checked }) }),
         h('span', {}, it.label))),
-      h('div', { class: 'muted' }, ...store.users.filter((u) => u.id !== store.me).map((u) => {
+      h('small', {}, store.users.filter((u) => u.id !== store.me).map((u) => {
         const n = CHECK_ITEMS.filter((it) => day[u.id]?.[it.id]).length;
-        return h('div', {}, `${u.emoji} ${u.name} : ${n}/${CHECK_ITEMS.length}${n === CHECK_ITEMS.length ? ' ✅' : ''}`);
-      })),
-      h('button', { class: 'btn danger big', onclick: openSOS }, '🆘 SOS'),
-      h('div', { class: 'phones' }, ...phones.map((p) => h('a', { class: 'btn ghost', href: 'tel:' + p.number.replace(/\s/g, '') }, `📞 ${p.label} · ${p.number}`)))),
+        return `${u.emoji} ${u.name} ${n}/${CHECK_ITEMS.length}${n === CHECK_ITEMS.length ? ' ✓' : ''}`;
+      }).join('   '))),
+    h('div', { class: 'group' },
+      rowLink({ ic: 'sos', tone: 'danger', title: 'Envoyer un SOS', sub: 'Ta position part tout de suite aux potes', onclick: openSOS, cls: 'danger-text' }),
+      ...phones.map((p) => rowLink({ ic: 'phone', tone: 'neutral', title: p.label, sub: p.number, href: 'tel:' + p.number.replace(/\s/g, '') }))),
 
+    h('h3', {}, 'Moments épiques'),
     h('div', { class: 'card' },
-      h('h3', {}, '⭐ Moments épiques (pour le montage)'),
-      h('button', { class: 'btn gold', onclick: momentEpique }, '⭐ Noter un moment'),
-      moments.length ? null : h('p', { class: 'muted' }, 'Rien encore. Faites quelque chose d\'épique.'),
+      h('button', { class: 'btn gold', onclick: momentEpique }, icon('star', 20), 'Noter un moment'),
+      h('small', {}, 'Pour retrouver les bons rushs GoPro au montage.'),
+      moments.length ? null : h('p', { class: 'muted' }, "Rien encore. Faites quelque chose d'épique."),
       ...Object.entries(byDate).map(([date, list]) => h('div', {},
         h('div', { class: 'day' }, dayLabel(date)),
         ...list.map((m) => h('div', { class: 'item' },
           h('b', {}, hhmm(m.ts)),
           h('div', { class: 'grow' }, nameOf(m.user), m.note ? h('small', {}, m.note) : null),
-          m.lat ? h('button', { class: 'btn small ghost', onclick: () => goRadar(m.lat, m.lon) }, '🗺️') : null,
-          h('button', { class: 'btn small ghost', onclick: () => dispatch('moment.del', { id: m.id }) }, '✕')))))),
+          m.lat ? h('button', { class: 'btn small ghost', title: 'Voir sur la carte', onclick: () => goRadar(m.lat, m.lon) }, icon('pin', 18)) : null,
+          h('button', { class: 'btn small ghost', title: 'Supprimer', onclick: () => dispatch('moment.del', { id: m.id }) }, icon('close', 16))))))),
 
-    h('div', { class: 'card' },
-      h('h3', {}, '⚙️ Réglages'),
-      h('p', {}, `Connecté : ${nameOf(store.me)} · version ${APP_VERSION}${store.serverVersion ? ' · serveur ' + store.serverVersion : ''}`),
-      h('p', { class: 'muted' }, `${store.online ? '🟢 En ligne' : '🔴 Hors ligne'} · ${pendingCount()} modif(s) en attente d'envoi`),
-      h('button', { class: 'btn', onclick: () => checkUpdate({ silent: false }) }, '🔄 Vérifier les mises à jour'),
-      h('button', { class: 'btn', onclick: sendLogs }, `🐞 Envoyer les logs${errorCount() ? ` (${errorCount()} erreurs)` : ''}`),
-      !isNative ? h('button', { class: 'btn', onclick: enableWebPush }, LS.get('webpush', false) ? '🔔 Notifications actives (réactiver)' : '🔔 Activer les notifications') : null,
-      isAdmin() ? h('button', { class: 'btn gold', onclick: openAdmin }, '🛠️ Admin') : null,
-      isAdmin() && store.settings.plan?.available ? planCard() : null,
-      h('h3', {}, '🍻 Bars (détection auto des tournées de bière)'),
-      ...VENUES.map((v) => {
-        const c = store.state.venues?.[v];
-        const admin = (store.settings.admins || []).includes(store.me);
-        return h('div', { class: 'item' },
-          h('div', { class: 'grow' }, h('b', {}, v), h('small', {}, c ? `calibré par ${nameOf(c.by)}` : 'pas encore calibré')),
-          admin ? h('button', { class: 'btn small', onclick: () => calibrate(v) }, `Je suis au ${v}`) : null);
-      }),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: sharing.on, onchange: (e) => { sharing.on = e.target.checked; } }), h('span', {}, 'Partager ma position sur le radar')),
-      isNative ? h('button', { class: 'btn ghost small', onclick: changeServer }, `Serveur : ${BASE}`) : null,
-      h('button', { class: 'btn ghost', onclick: logout }, 'Se déconnecter'))
+    h('h3', {}, 'Appli'),
+    h('div', { class: 'group' },
+      rowLink({ ic: 'palette', title: 'Apparence', sub: appearanceLabel(), onclick: openAppearance }),
+      rowLink({ ic: 'share', tone: 'success', title: 'Partager ma position', sub: why, onclick: () => { sharing.on = !sharing.on; update(); }, right: switchEl(sharing.on, (v) => { sharing.on = v; update(); }) }),
+      !isNative ? rowLink({ ic: 'bell', tone: 'accent', title: 'Notifications', sub: LS.get('webpush', false) ? 'Actives (toucher pour réactiver)' : 'À activer pour les SOS, RDV et tournées', onclick: enableWebPush }) : null,
+      rowLink({ ic: 'bar', tone: 'accent', title: 'Bars', sub: 'Détection auto des tournées de bière', onclick: openVenues }),
+      rowLink({ ic: 'refresh', tone: 'neutral', title: 'Mises à jour', sub: `Version ${APP_VERSION}${store.serverVersion ? ' · serveur ' + store.serverVersion : ''}`, onclick: () => checkUpdate({ silent: false }) }),
+      rowLink({ ic: 'bug', tone: 'neutral', title: 'Envoyer les logs', sub: errorCount() ? `${errorCount()} erreur(s) depuis le dernier envoi` : 'En cas de bug', onclick: sendLogs }),
+      isNative ? rowLink({ ic: 'server', tone: 'neutral', title: 'Serveur', sub: BASE, onclick: changeServer }) : null),
+
+    isAdmin() ? h('h3', {}, 'Admin') : null,
+    isAdmin() ? h('div', { class: 'group' },
+      rowLink({ ic: 'tools', title: 'Écran admin', sub: 'Journal, téléphones, stockage', onclick: openAdmin }),
+      store.settings.plan?.available ? rowLink({ ic: 'mountain', title: 'Calage du plan des pistes', sub: `${planPoints().length} point(s) calé(s)`, onclick: openPlanCalib }) : null) : null,
+
+    h('h3', {}, 'Compte'),
+    h('div', { class: 'group' },
+      rowLink({ ic: 'user', tone: 'neutral', title: me ? `${me.emoji} ${me.name}` : nameOf(store.me), sub: `${store.online ? 'En ligne' : 'Hors ligne'} · ${pendingCount()} modif(s) en attente d'envoi`, right: null }),
+      rowLink({ ic: 'logout', tone: 'danger', title: 'Se déconnecter', onclick: logout, cls: 'danger-text', right: null }))
   );
 }
 
+// ---------- Apparence : thème jour / nuit / système + plein soleil ----------
+function appearanceLabel() {
+  if (sunMode()) return 'Plein soleil';
+  return THEMES.find((t) => t.id === themePref())?.label || 'Comme le téléphone';
+}
+export function openAppearance() {
+  sheet('Apparence', () => {
+    const wrap = h('div');
+    const render = () => fill(wrap,
+      h('label', {}, 'Thème'),
+      h('div', { class: 'seg' }, ...THEMES.map((t) => h('button', { class: themePref() === t.id && !sunMode() ? 'on' : '', onclick: () => { setSun(false); setTheme(t.id); render(); update(); } }, icon(t.icon, 22), t.label))),
+      h('small', { style: { margin: '6px 2px 0' } }, '« Comme le téléphone » suit le mode sombre d\'Android ou de l\'iPhone.'),
+      h('div', { class: 'group', style: { marginTop: '16px' } },
+        rowLink({ ic: 'sun', tone: 'accent', title: 'Plein soleil', sub: 'Contraste maximal, gros boutons (avec des gants)', onclick: () => {}, right: switchEl(sunMode(), (v) => { setSun(v); render(); update(); }) })));
+    render();
+    return wrap;
+  });
+}
+
+// ---------- Bars ----------
+function openVenues() {
+  sheet('Bars', () => {
+    const wrap = h('div');
+    const admin = (store.settings.admins || []).includes(store.me);
+    const render = () => fill(wrap,
+      h('p', { class: 'muted' }, 'Une tournée de bière lancée près d\'un bar calibré est rattachée à ce bar toute seule.'),
+      h('div', { class: 'list' }, ...VENUES.map((v) => {
+        const c = store.state.venues?.[v];
+        return h('div', { class: 'item' },
+          h('span', { class: 'emoji' }, '🍻'),
+          h('div', { class: 'grow' }, h('b', {}, v), h('small', {}, c ? `calibré par ${nameOf(c.by)}` : 'pas encore calibré')),
+          admin ? h('button', { class: 'btn small', onclick: async () => { await calibrate(v); render(); } }, 'Je suis ici') : null);
+      })),
+      admin ? null : h('small', { style: { marginTop: '8px' } }, "Seul l'admin calibre les bars."));
+    render();
+    return wrap;
+  });
+}
+
 export function openSOS() {
-  sheet('🆘 Envoyer un SOS ?', (close) => h('div', {},
+  sheet('Envoyer un SOS ?', (close) => h('div', {},
     h('p', {}, 'Ta position part tout de suite aux deux autres, avec une alerte. En cas de blessé : appelle le 112 d\'abord.'),
-    holdButton('🆘 MAINTIENS 2 S POUR ENVOYER', 2000, async () => {
+    holdButton('MAINTIENS 2 S POUR ENVOYER', 2000, async () => {
       const p = await currentPosition();
       const ts = serverNow();
       dispatch('sos.add', { id: 'sos-' + ts, user: store.me, ts, lat: p?.lat ?? null, lon: p?.lon ?? null });
       toast('SOS envoyé');
       close();
     }),
-    h('a', { class: 'btn big', href: 'tel:112' }, '📞 Appeler le 112')), { danger: true });
+    h('a', { class: 'btn big ghost', href: 'tel:112' }, icon('phone', 20), 'Appeler le 112')), { danger: true });
 }
 
 async function sendLogs() {
@@ -119,19 +177,25 @@ async function calibrate(v) {
 }
 
 // ---------- Calage du plan des pistes (admin) ----------
-function planCard() {
-  const pts = planPoints();
-  return h('div', {},
-    h('h3', {}, '⛷️ Calage du plan des pistes'),
-    h('small', { class: 'muted' }, pts.length >= 3
-      ? `${pts.length} points calés. Plus il y en a, partout sur le domaine, plus c'est juste.`
-      : `${pts.length}/3 points calés : en attendant, le plan utilise des repères approximatifs. Cale au moins 3 points éloignés (bas de la télécabine, Plateau d'Arrondaz, Punta Bagna, Roc d'Arrondaz, Pas du Roc, Lavoir…).`),
-    ...pts.map((p) => h('div', { class: 'item' },
-      h('div', { class: 'grow' }, h('b', {}, p.label || 'Point'), h('small', {}, `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} → pixel ${p.x}, ${p.y}`)),
-      h('button', { class: 'btn small ghost', onclick: () => dispatch('plan.del', { id: p.id }) }, '✕'))),
-    h('div', { class: 'row gap' },
-      h('button', { class: 'btn small', onclick: () => planCalib(true) }, '📍 Je suis ici'),
-      h('button', { class: 'btn small', onclick: () => planCalib(false) }, '⌨️ Coordonnées')));
+function openPlanCalib() {
+  sheet('Calage du plan', (close) => {
+    const wrap = h('div');
+    const render = () => {
+      const pts = planPoints();
+      fill(wrap,
+        h('p', { class: 'muted' }, pts.length >= 3
+          ? `${pts.length} points calés. Plus il y en a, partout sur le domaine, plus c'est juste.`
+          : `${pts.length}/3 points calés : en attendant, le plan utilise des repères approximatifs. Cale au moins 3 points éloignés (bas de la télécabine, Plateau d'Arrondaz, Punta Bagna, Roc d'Arrondaz, Pas du Roc, Lavoir…).`),
+        pts.length ? h('div', { class: 'list' }, ...pts.map((p) => h('div', { class: 'item' },
+          h('div', { class: 'grow' }, h('b', {}, p.label || 'Point'), h('small', {}, `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} → pixel ${p.x}, ${p.y}`)),
+          h('button', { class: 'btn small ghost', title: 'Supprimer', onclick: () => { dispatch('plan.del', { id: p.id }); render(); } }, icon('close', 16))))) : null,
+        h('div', { class: 'actions-2' },
+          h('button', { class: 'btn', onclick: () => { close(); planCalib(true); } }, icon('locate', 20), 'Je suis ici'),
+          h('button', { class: 'btn ghost', onclick: () => { close(); planCalib(false); } }, 'Coordonnées')));
+    };
+    render();
+    return wrap;
+  });
 }
 function planCalib(gps) {
   sheet(gps ? '📍 Caler le plan sur ma position' : '⌨️ Caler un point connu', (close) => {

@@ -3,6 +3,7 @@ import { store, dispatch, nameOf, serverNow } from '../api.js';
 import { CATS } from '../../shared/reducer.js';
 import { ledger, balances, settlements, gauges, defaultFor, parisNow, toCSV } from '../../shared/compute.js';
 import { shareFile } from '../native.js';
+import { icon } from '../icons.js';
 
 let root;
 export function mount(el) { root = el; update(); }
@@ -29,7 +30,7 @@ export function update() {
   for (const r of rows) (byDate[r.date] ||= []).push(r);
 
   fill(root, 
-    h('button', { class: 'btn big', onclick: () => addExpense() }, '➕ Dépense'),
+    h('button', { class: 'btn big', onclick: () => addExpense() }, icon('plus', 22), 'Ajouter une dépense'),
     h('div', { class: 'card' },
       h('h3', {}, "Jauges du jour"),
       gauge('🍕 Bouffe (30 €/pers.)', g.bouffe.today),
@@ -45,17 +46,17 @@ export function update() {
           h('b', { class: b.net < -0.005 ? 'red' : 'green' }, (b.net > 0 ? '+' : '') + euros(b.net)));
       }),
       st.length ? h('div', { class: 'settle' }, ...st.map((s) => h('div', {}, `👉 ${nameOf(s.from)} doit ${euros(s.amount)} à ${nameOf(s.to)}`))) : h('small', {}, 'Tout le monde est quitte. Champagne (ou Génépi).'),
-      h('button', { class: 'btn small ghost', onclick: exportCSV }, '📤 Export tableau')),
+      h('button', { class: 'btn ghost', onclick: exportCSV }, icon('share', 18), 'Exporter le tableau')),
     h('h3', {}, 'Dépenses'),
     ...Object.entries(byDate).map(([date, list]) => h('div', {},
       h('div', { class: 'day' }, dayLabel(date)),
-      ...list.map((r) => {
+      h('div', { class: 'list' }, ...list.map((r) => {
         const cat = CATS.find((c) => c.id === r.cat);
         return h('div', { class: 'item', onclick: () => details(r) },
           h('span', { class: 'emoji' }, cat?.emoji || '🧾'),
           h('div', { class: 'grow' }, h('b', {}, r.label || cat?.label || r.cat), h('small', {}, `${nameOf(r.payer)} pour ${r.for.length === users.length ? 'tous' : r.for.map(nameOf).join(', ')}`)),
           h('b', {}, euros(r.amount)));
-      })))
+      }))))
   );
 }
 

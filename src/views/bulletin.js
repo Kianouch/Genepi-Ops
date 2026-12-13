@@ -18,7 +18,7 @@ export function update() {
   const risk = store.state.risk[today];
   const riskChips = chips([1, 2, 3, 4, 5].map((v) => ({ id: v, label: String(v) })), risk?.value, { onChange: (v) => dispatch('risk.set', { date: today, value: v, by: store.me }) });
   if (!b) {
-    fill(root, h('p', { class: 'muted' }, 'Bulletin pas encore reçu. Le serveur le récupère toutes les 30 min.'));
+    fill(root, h('div', { class: 'card', style: { textAlign: 'center', padding: '28px 18px' } }, h('div', { class: 'big-emoji' }, '🌨️'), h('b', {}, 'Bulletin pas encore reçu'), h('small', {}, 'Le serveur récupère la météo toutes les 30 min.')));
     return;
   }
   const days = b.days.filter((d) => d.date >= today).slice(0, 3);
@@ -35,12 +35,12 @@ export function update() {
       h('div', {}, `❄️ ${d.snowfallHaut || 0} cm`),
       h('small', {}, `vent ${Math.round(d.wind)} (raf. ${Math.round(d.gusts)}) km/h`)))),
     h('div', { class: 'card' },
-      h('h3', {}, "⚠️ Risque d'avalanche (Haute-Maurienne)"),
+      h('h3', {}, "Risque d'avalanche · Haute-Maurienne"),
       h('p', {}, risk ? `Aujourd'hui : ${RISK[risk.value]} (noté par ${nameOf(risk.by)})` : "Pas encore noté aujourd'hui. Lis le bulletin et note-le pour la bande :"),
       riskChips,
       h('button', { class: 'btn', onclick: () => open(b.links.avalanche) }, 'Lire le bulletin avalanche')),
-    h('div', { class: 'row gap' },
-      h('button', { class: 'btn big', onclick: () => open(b.links.webcam) }, '📷 Webcam Punta Bagna'),
+    h('div', { class: 'actions-2' },
+      h('button', { class: 'btn big', onclick: () => open(b.links.webcam) }, '📷 Webcam'),
       h('button', { class: 'btn big ghost', onclick: () => open(b.links.pistes) }, '🎿 Pistes ouvertes')),
     h('small', { class: 'muted' }, `Météo Open-Meteo (modèle), mise à jour à ${hhmm(b.updated)}.`)
   );

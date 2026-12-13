@@ -58,8 +58,10 @@
 | 🗺️ **Radar** | **Classement du jour** (km, dénivelé, altitude max, temps de ski, estimés depuis les points du radar). Position de chacun sur la carte (OpenTopoMap + pistes OpenSnowMap) avec l'heure de la dernière mise à jour et la distance. Bouton **RDV** (lieu + heure, notifié aux autres). Bouton **⭐ Moment épique**. Partage coupé automatiquement hors heures de ski et à l'appart, ou à la main. |
 | 💶 **Comptes** | Ajout d'une dépense en quelques taps (montant, catégorie, qui paie, pour qui). Partage au prorata des jours de présence. Jauges bouffe (30 €/jour/pers.) et bar + Génépi (60 €/jour/pers.), du jour et du séjour. Soldes et « qui doit quoi ». Export CSV. |
 | 🥃 **Génépi** | Compteur de tournées (qui a payé, combien, shots bus), qui est en retard, badges **Mécène**, **Pique-assiette**, **Foie d'acier**, et des **achievements secrets** (animation + notif au déblocage). Types de tournée : 🥃 Génépi, 🍺 Fart, 🍻 Bière (bar détecté par GPS). Bouton **Tournée !** : compte à rebours synchronisé sur tous les téléphones, photo automatique au même instant, **triptyque** avec numéro, date, heure et payeur, à partager. |
-| ☀️ **Bulletin** | Météo sommet (~2 700 m) et village (1 550 m) : température, ciel, vent, hauteur de neige, neige fraîche, isotherme 0 °C, prévisions à 3 jours (Open-Meteo). Risque d'avalanche du jour noté par la bande, lien vers le bulletin officiel, webcam, pistes ouvertes. Notification à 8 h. |
-| ⋯ **Plus** | Checklist hors-piste du jour (DVA, pelle, sonde, risque lu) avec l'état des autres. **SOS**. Numéros d'urgence. Liste des moments épiques (pour retrouver les rushes GoPro). Réglages : mises à jour, envoi des logs, partage de position, notifications. |
+| ☀️ **Météo** (bulletin) | Météo sommet (~2 700 m) et village (1 550 m) : température, ciel, vent, hauteur de neige, neige fraîche, isotherme 0 °C, prévisions à 3 jours (Open-Meteo). Risque d'avalanche du jour noté par la bande, lien vers le bulletin officiel, webcam, pistes ouvertes. Notification à 8 h. |
+| ⋯ **Plus** | Checklist hors-piste du jour (DVA, pelle, sonde, risque lu) avec l'état des autres. **SOS**. Numéros d'urgence. Liste des moments épiques (pour retrouver les rushes GoPro). Menus façon réglages du téléphone : apparence, partage de position, notifications, bars, mises à jour, logs, admin, compte. |
+
+**Apparence** : thème **jour / nuit** qui suit le réglage d'Android ou de l'iPhone, ou choisi à la main (Plus › Apparence, ou l'icône palette en haut), et mode **plein soleil** (contraste maximal, gros boutons pour les gants). Palette « station de ski » : bleu glacier, neige, ardoise, couleurs de pistes pour les états.
 
 Toujours visible : bouton **SOS** en haut, bandeaux rouges/jaunes pour un SOS ou une **alerte d'immobilité** (quelqu'un qui ne bouge plus depuis 20 min sur le domaine pendant les heures de ski).
 
@@ -302,6 +304,14 @@ deploy/         install.sh, mariadb-setup.sh, vhosts Apache/nginx, service syste
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version).
+
+### 0.1.24 — 13 décembre 2026 à 12 h 18
+- 🎨 **Refonte de l'interface**, sur le modèle de l'appli Potes'n'Roll : toutes les fonctions sont là, rangées et dessinées au propre.
+  - Palette « station de ski » : bleu glacier, neige, ardoise ; vert, bleu et rouge des pistes pour les états (soldes, synchro, alertes).
+  - **Thème jour / nuit** : suit le mode sombre d'Android ou de l'iPhone, ou se choisit à la main (Comme le téléphone, Jour, Nuit) dans Plus › Apparence ou via l'icône palette en haut. Le **mode plein soleil** passe dans ce même écran.
+  - Barre du haut : titre de l'onglet, état de la connexion, Apparence et SOS. Barre d'onglets en bas avec de vraies icônes et l'onglet actif surligné.
+  - Onglet **Plus** en menus façon réglages du téléphone (Sécurité, Moments épiques, Appli, Admin, Compte), avec interrupteurs. Bars et calage du plan dans leurs propres feuilles.
+  - Écran de connexion, feuilles du bas, boutons, listes, champs, carte (boutons flottants Plan / Carte et Me localiser), podium du Loto Lose et bulletin redessinés.
 
 ### 0.1.23 — 13 décembre 2026 à 4 h 12
 - 🔧 `genepi-update` récupère le dépôt **avant** de lancer le script d'installation, et lance donc toujours le plus récent. Avant, il lançait celui de la version déjà installée : une nouvelle commande (comme `genepi-db-setup`) n'apparaissait qu'à la mise à jour suivante.

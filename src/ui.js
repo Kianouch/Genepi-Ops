@@ -1,4 +1,5 @@
 // Mini helpers DOM.
+import { icon } from './icons.js';
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -29,7 +30,7 @@ export function sheet(title, content, { danger = false } = {}) {
   const close = () => { bg.remove(); };
   const bg = h('div', { class: 'sheet-bg', onclick: (e) => { if (e.target === bg) close(); } },
     h('div', { class: 'sheet' + (danger ? ' danger' : '') },
-      h('div', { class: 'sheet-head' }, h('h2', {}, title), h('button', { class: 'x', onclick: close, 'aria-label': 'Fermer' }, '✕')),
+      h('div', { class: 'sheet-head' }, h('h2', {}, title), h('button', { class: 'x', onclick: close, 'aria-label': 'Fermer' }, icon('close', 18))),
       typeof content === 'function' ? content(close) : content));
   document.body.append(bg);
   return close;

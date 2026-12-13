@@ -6,6 +6,7 @@ import { makeWarp, activePoints } from '../../shared/planwarp.js';
 import { addDays } from '../../shared/compute.js';
 import { log } from '../log.js';
 import { distM, parisNow } from '../../shared/compute.js';
+import { icon } from '../icons.js';
 import { sharing, shareAllowed, getLastFix, currentPosition, startTracking } from '../native.js';
 
 let map, layer, plan = null, planEl, planNote, syncEl, root, mapWrap, toggleBtn, mode = 'topo', wanted = LS.get('mapMode', 'plan'), listEl, rdvEl, shareBtn, statsEl;
@@ -16,23 +17,24 @@ export function mount(el) {
   root = el;
   const mapEl = h('div', { class: 'map-layer' });
   planEl = h('div', { class: 'map-layer plan-layer' });
-  toggleBtn = h('button', { class: 'map-toggle', onclick: () => { wanted = mode === 'plan' ? 'topo' : 'plan'; LS.set('mapMode', wanted); setMode(wanted); } });
-  const locBtn = h('button', { class: 'map-locate', title: 'Me localiser', onclick: locateMe }, '◎');
+  toggleBtn = h('button', { class: 'map-fab map-toggle', onclick: () => { wanted = mode === 'plan' ? 'topo' : 'plan'; LS.set('mapMode', wanted); setMode(wanted); } });
+  const locBtn = h('button', { class: 'map-fab map-locate', title: 'Me localiser', 'aria-label': 'Me localiser', onclick: locateMe }, icon('locate', 24));
   planNote = h('div', { class: 'plan-note' });
   mapWrap = h('div', { class: 'map' }, mapEl, planEl, planNote, toggleBtn, locBtn);
   listEl = h('div', { class: 'list' });
   rdvEl = h('div');
-  shareBtn = h('button', { class: 'btn small ghost', onclick: () => { sharing.on = !sharing.on; update(); toast(sharing.on ? 'Partage de position activé' : 'Partage coupé, tu es invisible 🥷'); } });
+  shareBtn = h('button', { class: 'btn ghost', onclick: () => { sharing.on = !sharing.on; update(); toast(sharing.on ? 'Partage de position activé' : 'Partage coupé, tu es invisible 🥷'); } });
   el.append(
     mapWrap,
     syncEl = h('div', { class: 'sync-line', onclick: () => { flush(); flushPhotos(); toast('Envoi en cours…'); } }),
-    h('div', { class: 'row gap' },
-      h('button', { class: 'btn big', onclick: openRdv }, '📍 RDV'),
-      h('button', { class: 'btn big gold', onclick: momentEpique }, '⭐ Moment épique')),
+    h('div', { class: 'actions-2' },
+      h('button', { class: 'btn big', onclick: openRdv }, icon('pin', 20), 'Rendez-vous'),
+      h('button', { class: 'btn big gold', onclick: momentEpique }, icon('star', 20), 'Moment épique')),
     rdvEl,
     h('h3', {}, 'La bande'),
     listEl,
-    h('div', { class: 'row' }, shareBtn),
+    h('div', { style: { margin: '10px 0' } }, shareBtn),
+    h('h3', {}, 'Classement du jour'),
     statsEl = h('div', { class: 'card' })
   );
   loadStats();
@@ -53,7 +55,7 @@ function renderSync() {
   const wait = [n ? `${n} modif${n > 1 ? 's' : ''}` : '', ph ? `${ph} photo${ph > 1 ? 's' : ''}` : ''].filter(Boolean).join(' + ');
   const last = store.lastSync ? ago(store.lastSync, Date.now()) : 'jamais';
   syncEl.className = 'sync-line ' + (store.online ? (wait ? 'wait' : 'ok') : 'off');
-  syncEl.textContent = `${store.online ? '🟢' : '🔴'} Synchro ${last}${wait ? ` · ⏳ ${wait} en attente` : ' · tout est parti'}`;
+  syncEl.replaceChildren(icon(store.online ? (wait ? 'refresh' : 'check') : 'wifiOff', 16), `Synchro ${last}${wait ? ` · ${wait} en attente` : ' · tout est parti'}`);
 }
 setInterval(renderSync, 15e3);
 
@@ -90,7 +92,7 @@ function setMode(m) {
   if (!mapWrap) return;
   mapWrap.classList.toggle('show-plan', mode === 'plan' && !!plan);
   toggleBtn.style.display = planAvailable() ? '' : 'none';
-  toggleBtn.textContent = mode === 'plan' ? '🗺️ Carte' : '⛷️ Plan';
+  toggleBtn.replaceChildren(icon('layers', 20), mode === 'plan' ? 'Carte' : 'Plan des pistes');
   setTimeout(() => { map?.invalidateSize(); plan?.map.invalidateSize(); }, 30);
 }
 const PLAN_RADIUS = 3000; // au-delà de 3 km du point de calage le plus proche : hors du plan, on n'extrapole pas
@@ -195,14 +197,14 @@ export function update() {
   const today = parisNow(now).date;
   const rdvs = store.state.rdvs.filter((r) => r.date === today && r.until > now - 30 * 60e3).sort((a, b) => a.until - b.until);
   rdvEl.replaceChildren(...rdvs.map((r) => h('div', { class: 'card rdv' },
-    h('div', { class: 'grow' }, h('b', {}, `📍 ${r.place} à ${r.time}`), h('small', {}, `par ${nameOf(r.by)}`)),
-    h('button', { class: 'btn small ghost', onclick: () => dispatch('rdv.del', { id: r.id }) }, '✕'))));
+    icon('pin', 22), h('div', { class: 'grow' }, h('b', {}, `${r.place} à ${r.time}`), h('small', {}, `par ${nameOf(r.by)}`)),
+    h('button', { class: 'btn small ghost', onclick: () => dispatch('rdv.del', { id: r.id }), title: 'Annuler' }, icon('close', 16)))));
 
   renderStats();
   renderSync();
   const why = shareAllowed(myFix);
-  if (nativeActive()) { shareBtn.textContent = '📱 Ta position vient de ton appli iPhone'; return; }
-  shareBtn.textContent = sharing.on ? `🟢 Position partagée${why ? ' (en pause : ' + why + ')' : ''} · couper` : '🔴 Partage coupé · réactiver';
+  if (nativeActive()) { shareBtn.replaceChildren(icon('phone', 18), 'Ta position vient de ton appli iPhone'); return; }
+  shareBtn.replaceChildren(icon('share', 18), sharing.on ? `Position partagée${why ? ' (en pause : ' + why + ')' : ''} · couper` : 'Partage coupé · réactiver');
 }
 
 function openRdv() {
@@ -253,7 +255,6 @@ function renderStats() {
   const best = (k) => { const vals = users.map((u) => st[u.id][k] ?? -1); const m = Math.max(...vals); return m > 0 ? users.filter((u, i) => vals[i] === m) : []; };
   const hm = (v) => `${Math.floor(v / 60)}h${String(v % 60).padStart(2, '0')}`;
   fill(statsEl,
-    h('h3', {}, '🏆 Classement du jour'),
     day,
     users.length ? null : h('p', { class: 'muted' }, 'Pas encore de données : ça se remplit tout seul avec le radar pendant le ski.'),
     users.length ? h('div', { class: 'badges' }, ...AWARDS.slice(0, 3).map((a) => {

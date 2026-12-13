@@ -10,62 +10,63 @@ import * as genepi from './views/genepi.js';
 import * as bulletin from './views/bulletin.js';
 import * as plus from './views/plus.js';
 import { watchAchievements } from './achievements-ui.js';
+import { icon } from './icons.js';
+import { initTheme } from './theme.js';
 
 log('info', `démarrage v${APP_VERSION} ${isNative ? 'android' : 'web'}`);
+initTheme();
 const app = document.getElementById('app');
 
 if (!isNative && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch((e) => log('warn', 'sw', e));
 
 async function showLogin() {
-  const box = h('div', { class: 'login' }, h('h1', {}, '🥃 Génépi Ops'), h('p', {}, 'Chargement…'));
-  app.replaceChildren(box);
+  const body = h('div', { class: 'login-body' }, h('p', { class: 'muted' }, 'Chargement…'));
+  app.replaceChildren(h('div', { class: 'login' },
+    h('div', { class: 'login-hero' }, h('div', { class: 'login-logo' }, '🥃'), h('h1', {}, 'Génépi Ops'), h('p', {}, 'Radar, comptes et tournées de la bande')),
+    body));
   let users = [];
   try { users = (await req('/api/config')).users; }
-  catch (e) { box.replaceChildren(h('h1', {}, '🥃 Génépi Ops'), h('p', {}, 'Serveur injoignable : ' + e.message), h('button', { class: 'btn', onclick: () => location.reload() }, 'Réessayer')); return; }
+  catch (e) { body.replaceChildren(h('div', { class: 'card' }, h('b', {}, 'Serveur injoignable'), h('small', {}, e.message), h('button', { class: 'btn', onclick: () => location.reload() }, icon('refresh', 20), 'Réessayer'))); return; }
   let who = null;
   const code = h('input', { placeholder: 'Ton code perso', type: 'password', autocapitalize: 'off', autocomplete: 'off' });
-  const btns = h('div', { class: 'who' }, ...users.map((u) => h('button', { class: 'btn big', onclick: (e) => { who = u.id; btns.querySelectorAll('button').forEach((b) => b.classList.remove('on')); e.currentTarget.classList.add('on'); } }, `${u.emoji} ${u.name}`)));
-  box.replaceChildren(
-    h('h1', {}, '🥃 Génépi Ops'),
-    h('p', {}, 'Qui es-tu ?'), btns, code,
-    h('button', { class: 'btn huge', onclick: async () => {
+  const btns = h('div', { class: 'who' }, ...users.map((u) => h('button', { class: 'who-btn', onclick: (e) => { who = u.id; btns.querySelectorAll('button').forEach((b) => b.classList.remove('on')); e.currentTarget.classList.add('on'); code.focus(); } }, h('span', {}, u.emoji), u.name)));
+  body.replaceChildren(
+    h('label', {}, 'Qui es-tu ?'), btns,
+    h('label', {}, 'Code'), code,
+    h('button', { class: 'btn big', onclick: async () => {
       if (!who) return toast('Choisis qui tu es');
       try { await login(who, code.value.trim()); } catch (e) { toast(e.message); }
     } }, "C'est parti"),
-    h('small', { class: 'muted' }, `v${APP_VERSION}`));
+    h('small', { class: 'version' }, `v${APP_VERSION}`));
 }
 
 const TABS = [
-  { id: 'radar', label: 'Radar', emoji: '🗺️', view: radar },
-  { id: 'comptes', label: 'Comptes', emoji: '💶', view: comptes },
-  { id: 'genepi', label: 'Génépi', emoji: '🥃', view: genepi },
-  { id: 'bulletin', label: 'Bulletin', emoji: '☀️', view: bulletin },
-  { id: 'plus', label: 'Plus', emoji: '⋯', view: plus }
+  { id: 'radar', label: 'Radar', icon: 'radar', view: radar },
+  { id: 'comptes', label: 'Comptes', icon: 'wallet', view: comptes },
+  { id: 'genepi', label: 'Génépi', title: 'Génépi', icon: 'glass', view: genepi },
+  { id: 'bulletin', label: 'Météo', title: 'Bulletin', icon: 'weather', view: bulletin },
+  { id: 'plus', label: 'Plus', title: 'Plus', icon: 'more', view: plus }
 ];
 let current = localStorage.getItem('genepi.tab') || 'radar';
-// Mode plein soleil : fond clair très contrasté, gros textes et gros boutons (utilisables avec des gants).
-if (localStorage.getItem('genepi.sun') === '1') document.body.classList.add('sun');
-function toggleSun() {
-  const on = document.body.classList.toggle('sun');
-  localStorage.setItem('genepi.sun', on ? '1' : '0');
-  toast(on ? '☀️ Mode plein soleil' : '🌙 Mode normal');
-}
 const panes = {};
+let titleEl, subEl;
 // Seul l'onglet affiché est redessiné ; les autres le seront quand on les ouvre.
 const dirty = new Set();
 function render(id) { dirty.delete(id); TABS.find((t) => t.id === id).view.update(); }
 
 function start() {
   const banner = h('div', { class: 'banners' });
-  const status = h('span', { class: 'status' });
-  const header = h('header', {},
-    h('div', { class: 'title' }, '🥃 Génépi Ops', status),
-    h('div', { class: 'row', style: { gap: '8px' } },
-      h('button', { class: 'sun-btn', title: 'Mode plein soleil', onclick: toggleSun }, '☀️'),
-      h('button', { class: 'sos', onclick: () => plus.openSOS() }, 'SOS')));
+  titleEl = h('div', { class: 'appbar-title' });
+  subEl = h('div', { class: 'appbar-sub' });
+  const header = h('header', { class: 'appbar' },
+    h('div', { class: 'appbar-text' }, titleEl, subEl),
+    h('button', { class: 'icon-btn', title: 'Apparence', 'aria-label': 'Apparence', onclick: plus.openAppearance }, icon('palette')),
+    h('button', { class: 'sos-btn', onclick: () => plus.openSOS() }, icon('sos', 18), 'SOS'));
   const main = h('main', {});
-  const nav = h('nav', {}, ...TABS.map((t) => h('button', { 'data-tab': t.id, onclick: () => select(t.id) }, h('span', {}, t.emoji), h('small', {}, t.label))));
+  const nav = h('nav', { class: 'navbar' }, ...TABS.map((t) => h('button', { 'data-tab': t.id, onclick: () => select(t.id) },
+    h('span', { class: 'nav-ind' }, icon(t.icon, 24)), h('small', {}, t.label))));
   app.replaceChildren(header, banner, main, nav);
+  window.addEventListener('scroll', () => header.classList.toggle('scrolled', window.scrollY > 4), { passive: true });
 
   for (const t of TABS) {
     panes[t.id] = h('section', { class: 'pane', hidden: true });
@@ -91,7 +92,7 @@ function start() {
       lastState = store.state; lastSeq = store.state.seq; lastPending = pendingCount();
       watchAchievements();
     }
-    status.textContent = store.online ? '' : ' · hors ligne';
+    renderSub();
     renderBanners(banner);
     if (store.bulletin && store.bulletin.updated !== lastBulletin) { lastBulletin = store.bulletin.updated; scheduleMorning(store.bulletin); }
     const lk = JSON.stringify([store.settings.loto, store.pushOn]);
@@ -110,12 +111,23 @@ function start() {
   setInterval(() => { if (current === 'radar') radar.update(); else dirty.add('radar'); }, 60e3); // rafraîchit les "il y a X min"
 }
 
+// Sous-titre de la barre du haut : état de la connexion, et qui est connecté.
+function renderSub() {
+  if (!subEl) return;
+  const me = store.users.find((u) => u.id === store.me);
+  subEl.className = 'appbar-sub' + (store.online ? '' : ' off');
+  subEl.replaceChildren(h('i', { class: 'dot' }), store.online ? `${me ? me.emoji + ' ' + me.name + ' · ' : ''}en ligne` : 'Hors ligne · tout part dès le retour du réseau');
+}
+
 function select(id) {
   current = id;
+  const tab = TABS.find((t) => t.id === id);
+  titleEl.textContent = tab.title || tab.label;
+  renderSub();
   localStorage.setItem('genepi.tab', id);
   for (const t of TABS) panes[t.id].hidden = t.id !== id;
   if (dirty.has(id)) render(id);
-  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
+  document.querySelectorAll('.navbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
   if (id === 'radar') radar.show();
   window.scrollTo(0, 0);
 }
