@@ -263,7 +263,12 @@ function touch(user, req, url) {
   const v = req.headers['x-app-version'] || url?.searchParams.get('v');
   if (v) a.app = String(v).slice(0, 40);
   // Appli native vue récemment (sert à couper le GPS de la web app sur le même compte).
-  if (v && /-(android|ios)$/.test(v) && Date.now() - ((meta.nativeSeen ||= {})[user] || 0) > 10 * 60e3) { meta.nativeSeen[user] = Date.now(); save(); }
+  const plat = /-(android|ios)$/.exec(v || '')?.[1];
+  if (plat && (Date.now() - ((meta.nativeSeen ||= {})[user] || 0) > 10 * 60e3 || (meta.nativePlat ||= {})[user] !== plat)) {
+    meta.nativeSeen[user] = Date.now();
+    (meta.nativePlat ||= {})[user] = plat; // android | ios : pour dire « ton appli Android » et pas « iPhone » à tout le monde
+    save();
+  }
 }
 function dirSize(dir) {
   let n = 0, files = 0;
@@ -404,7 +409,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (p === '/api/state') {
-        return send(res, 200, { state: publicState(), positions: lastPositions(), users: users.map(({ code, ...u }) => u), settings: { ...settings, plan: { ...settings.plan, available: fs.existsSync(PLAN_IMG), v: planVersion() } }, me, pushOn: (pushSubs[me] || []).some((x) => /push\.apple\.com/.test(x.endpoint)) /* web app iPhone abonnée : l'appli native se tait */, nativeSeen: meta.nativeSeen || {}, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now() });
+        return send(res, 200, { state: publicState(), positions: lastPositions(), users: users.map(({ code, ...u }) => u), settings: { ...settings, plan: { ...settings.plan, available: fs.existsSync(PLAN_IMG), v: planVersion() } }, me, pushOn: (pushSubs[me] || []).some((x) => /push\.apple\.com/.test(x.endpoint)) /* web app iPhone abonnée : l'appli native se tait */, nativeSeen: meta.nativeSeen || {}, nativePlat: meta.nativePlat || {}, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now() });
       }
       if (p === '/api/ops' && req.method === 'POST') {
         const { ops = [] } = await json(req);

@@ -305,6 +305,9 @@ deploy/         install.sh, mariadb-setup.sh, vhosts Apache/nginx, service syste
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
 
+### 1.1 — 13 décembre 2026 à 13 h 45
+- 🐛 Radar sur la web app : le message disait « Ta position vient de ton appli iPhone » à tout le monde. Il nomme maintenant le bon appareil (« ton appli Android » ou « ton appli iPhone »), d'après l'appli native vue sur ce compte.
+
 ### 1.0 — 13 décembre 2026 à 13 h 00
 - 🔢 **Version 1.0** et nouvelle numérotation : un numéro par sortie, 1.0, 1.1, 1.2… Cette version est la refonte publiée un temps sous le nom 0.1.24 (puis 0.25), renumérotée. La mise à jour dans l'appli la voit bien comme plus récente que les 0.x.
 - 🎨 **Refonte de l'interface**, sur le modèle de l'appli Potes'n'Roll : toutes les fonctions sont là, rangées et dessinées au propre.

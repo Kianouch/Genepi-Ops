@@ -8,6 +8,8 @@ export const isNative = Capacitor.isNativePlatform();
 export const PLATFORM = isNative ? Capacitor.getPlatform() : 'web'; // android | ios | web
 // La même personne a aussi l'appli native (iPhone : native pour le GPS + web app pour les push) :
 // la web app ne fait alors pas de GPS en doublon.
+// Nom de l'appareil où tourne l'appli native de ce compte (pour les messages).
+export const nativeName = () => ({ android: 'ton appli Android', ios: 'ton appli iPhone' })[store.nativePlat?.[store.me]] || "l'appli de ton téléphone";
 export const nativeActive = () => !isNative && (store.nativeSeen?.[store.me] || 0) > Date.now() - 36 * 3600e3;
 export const BASE = isNative ? (localStorage.getItem('genepi.server') || 'https://genepi.kianouch.com') : '';
 
@@ -123,7 +125,7 @@ export async function refresh() {
   const state = Object.assign(emptyState(), j.state);
   for (const op of queue) apply(state, op); // ce qui n'est pas encore parti reste visible
   if (lastNotified > j.state.seq) { lastNotified = j.state.seq; LS.set('lastNotified', lastNotified); }
-  Object.assign(store, { state, positions: j.positions, users: j.users, settings: j.settings, me: j.me, pushOn: !!j.pushOn, nativeSeen: j.nativeSeen || {}, bulletin: j.bulletin, vapidPublicKey: j.vapidPublicKey, serverVersion: j.version });
+  Object.assign(store, { state, positions: j.positions, users: j.users, settings: j.settings, me: j.me, pushOn: !!j.pushOn, nativeSeen: j.nativeSeen || {}, nativePlat: j.nativePlat || {}, bulletin: j.bulletin, vapidPublicKey: j.vapidPublicKey, serverVersion: j.version });
   if (!store.offset) store.offset = j.serverTime - Date.now();
   markSync();
   changed();

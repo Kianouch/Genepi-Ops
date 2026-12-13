@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { h, fill, sheet, toast, ago, hhmm, uid, chips } from '../ui.js';
-import { store, dispatch, nameOf, userOf, serverNow, req, authedUrl, LS, nativeActive, pendingCount, pendingPhotos, flush, flushPhotos } from '../api.js';
+import { store, dispatch, nameOf, userOf, serverNow, req, authedUrl, LS, nativeActive, nativeName, pendingCount, pendingPhotos, flush, flushPhotos } from '../api.js';
 import { makeWarp, activePoints } from '../../shared/planwarp.js';
 import { addDays } from '../../shared/compute.js';
 import { log } from '../log.js';
@@ -203,7 +203,7 @@ export function update() {
   renderStats();
   renderSync();
   const why = shareAllowed(myFix);
-  if (nativeActive()) { shareBtn.replaceChildren(icon('phone', 18), 'Ta position vient de ton appli iPhone'); return; }
+  if (nativeActive()) { shareBtn.replaceChildren(icon('phone', 18), `Ta position vient de ${nativeName()}`); return; }
   shareBtn.replaceChildren(icon('share', 18), sharing.on ? `Position partagée${why ? ' (en pause : ' + why + ')' : ''} · couper` : 'Partage coupé · réactiver');
 }
 
