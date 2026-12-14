@@ -5,7 +5,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { App } from '@capacitor/app';
-import { isNative, store, sendPosition, req, LS, nameOf, nativeActive, sleepSocket } from './api.js';
+import { isNative, store, sendPosition, req, LS, nameOf, nativeActive, PLATFORM, session } from './api.js';
 import { parisNow, distM } from '../shared/compute.js';
 import { log } from './log.js';
 import { h, sheet, toast } from './ui.js';
@@ -57,53 +57,57 @@ export function gpsWanted(now = Date.now()) {
   const [h0, h1] = s.skiHours || [8.5, 17.5];
   return h >= h0 - 0.25 && h <= h1 + 0.25;
 }
-let gpsBusy = false;
+// Mode du suivi : 'ski' (GPS précis), 'veille' (Android hors ski : position réseau toutes les 10 min, quasi gratuit,
+// mais le service au premier plan garde l'appli en vie, sinon Android la gèle et plus aucune notif n'arrive),
+// ou null (rien). Sur iPhone, les notifs passent par le push serveur : pas de veille.
+const wantedMode = () => (gpsWanted() ? 'ski' : PLATFORM === 'android' ? 'veille' : null);
+let gpsBusy = false, mode = null;
 export async function updateTracking() {
-  if (gpsBusy) return;
+  if (gpsBusy || !session) return;
   gpsBusy = true;
   try {
-    const want = gpsWanted();
-    if (want && watcherId === null) await startTracking();
-    else if (!want && watcherId !== null) await stopTracking();
+    const want = wantedMode();
+    if (want === mode && (want === null || watcherId !== null)) return;
+    if (watcherId !== null) await stopTracking();
+    if (want) await startTracking(want);
   } finally { gpsBusy = false; }
 }
-setInterval(() => { updateTracking(); if (document.visibilityState === 'hidden' && !gpsWanted()) sleepSocket(); }, 5 * 60e3);
-let sleepTimer = null;
-document.addEventListener('visibilitychange', () => {
-  clearTimeout(sleepTimer);
-  if (document.visibilityState === 'visible') return updateTracking();
-  sleepTimer = setTimeout(() => { if (document.visibilityState === 'hidden' && !gpsWanted()) sleepSocket(); }, 60e3);
-});
+setInterval(updateTracking, 5 * 60e3);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && updateTracking());
 
 async function stopTracking() {
   const id = watcherId;
-  watcherId = null;
+  watcherId = null; mode = null;
   try {
     if (isNative) await BackgroundGeolocation.removeWatcher({ id });
     else navigator.geolocation.clearWatch(id);
-    log('info', 'GPS coupé (hors séjour, hors heures de ski ou partage coupé)');
   } catch (e) { log('warn', 'arrêt GPS', e); }
 }
 
-async function startTracking() {
+async function startTracking(want) {
   if (watcherId !== null) return;
   if (isNative) {
+    const ski = want === 'ski';
     try {
       watcherId = await BackgroundGeolocation.addWatcher({
-        backgroundTitle: 'Génépi Ops : radar actif',
-        backgroundMessage: 'Tes potes te voient sur la carte. Coupé tout seul après le ski.',
+        backgroundTitle: ski ? 'Génépi Ops : radar actif' : 'Génépi Ops : connecté à la bande',
+        backgroundMessage: ski ? 'Tes potes te voient sur la carte. Coupé tout seul après le ski.' : 'Pour recevoir les notifs. GPS coupé, position non partagée.',
         requestPermissions: true,
         stale: false,
-        distanceFilter: 0 // positions même à l'arrêt : l'alerte « immobile » du serveur en a besoin
+        // ski : positions même à l'arrêt (l'alerte « immobile » du serveur en a besoin).
+        // 1000 et plus = mode veille du plugin (position réseau toutes les 10 min, voir scripts/patch-gps.cjs).
+        distanceFilter: ski ? 0 : 1000
       }, (loc, err) => {
         if (err) {
           log('warn', 'GPS', err.code, err.message);
           if (err.code === 'NOT_AUTHORIZED') toast('Autorise la position dans les réglages pour le radar');
           return;
         }
+        if (mode !== 'ski') return; // veille : on ne partage rien
         onFix({ lat: loc.latitude, lon: loc.longitude, acc: loc.accuracy, alt: loc.altitude, ts: loc.time || Date.now() });
       });
-      log('info', 'GPS démarré');
+      mode = want;
+      log('info', ski ? 'GPS démarré' : 'veille (GPS coupé, appli gardée en vie pour les notifs)');
     } catch (e) { log('error', 'démarrage GPS', e); }
   } else if ('geolocation' in navigator) {
     watcherId = navigator.geolocation.watchPosition(
@@ -111,6 +115,7 @@ async function startTracking() {
       (e) => log('warn', 'GPS web', e.message),
       { enableHighAccuracy: true, maximumAge: 30000, timeout: 60000 }
     );
+    mode = want;
   }
 }
 

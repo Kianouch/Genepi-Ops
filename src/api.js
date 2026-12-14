@@ -161,27 +161,17 @@ export function connect() {
       clockSamples.push({ rtt: Date.now() - m.t0, off: m.ts - (m.t0 + (Date.now() - m.t0) / 2) });
     }
   };
-  ws.onclose = () => { store.online = false; changed(); if (!wsAsleep) retry(); };
+  ws.onclose = () => { store.online = false; changed(); retry(); };
   ws.onerror = () => {};
 }
-// Connexion mise en veille quand l'appli est en arrière-plan et que le GPS ne tourne pas (le soir, la nuit,
-// hors séjour) : plus de réveils de la radio du téléphone toutes les 30 s pour rien. Réveil à la réouverture.
-let wsAsleep = false;
-export function sleepSocket() {
-  if (wsAsleep || !ws) return;
-  wsAsleep = true;
-  try { ws.close(); } catch {}
-  log('info', 'connexion en veille (appli en arrière-plan)');
-}
 function retry() {
-  if (wsAsleep) return;
   setTimeout(connect, wsRetry);
   wsRetry = Math.min(wsRetry * 2, 30000);
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && (wsAsleep || !ws || ws.readyState > 1)) { wsAsleep = false; wsRetry = 500; connect(); }
+  if (document.visibilityState === 'visible' && (!ws || ws.readyState > 1)) { wsRetry = 500; connect(); }
 });
-window.addEventListener('online', () => { flush(); if (!wsAsleep && (!ws || ws.readyState > 1)) connect(); });
+window.addEventListener('online', () => { flush(); if (!ws || ws.readyState > 1) connect(); });
 
 // Horloge alignée sur le serveur (pour le compte à rebours des tournées) : on garde la mesure au plus petit aller-retour.
 let clockSamples = [];

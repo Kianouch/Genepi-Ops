@@ -310,11 +310,17 @@ deploy/         install.sh, mariadb-setup.sh, vhosts Apache/nginx, service syste
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
 
+### 1.6 — 14 décembre 2026 à 21 h 46
+- 🔔 **Notifs entre vous réparées** (cassées par la 1.5). En coupant le GPS hors heures de ski, la 1.5 coupait aussi le service qui garde l'appli Android en vie en arrière-plan : Android la gelait et plus aucune notif (RDV, SOS, tournées, Loto) n'arrivait. En plus, la connexion au serveur se mettait en veille au bout d'1 min.
+  - Hors heures de ski, l'appli Android garde maintenant un **mode veille** : notification discrète « connecté à la bande », **sans GPS** (juste la position réseau toutes les 10 min, jamais partagée), ce qui la garde en vie pour les notifs pour un coût quasi nul.
+  - La mise en veille de la connexion est supprimée.
+  - Aux heures de ski, rien ne change par rapport à la 1.5 (GPS toutes les 15 s au lieu de chaque seconde).
+
 ### 1.5 — 14 décembre 2026 à 12 h 10
 - 🔋 **Batterie** : l'appli Android tenait le GPS en haute précision **une fois par seconde, 24 h/24**, même chez soi en décembre. Maintenant :
   - le GPS ne tourne **que pendant le séjour** (`gpsFrom` / `gpsUntil`, par défaut les dates des comptes) **et aux heures de ski** (± 15 min), partage activé ; le reste du temps il est coupé et la notification « radar actif » disparaît. Il se relance tout seul (vérification toutes les 5 min et à chaque ouverture) ;
   - pendant le ski, une mesure toutes les **15 s** au lieu de chaque seconde, livrées par paquets (la puce GPS dort entre deux), sans changer le rythme d'envoi (2 min) ni l'alerte « immobile ». Réglage appliqué au plugin GPS par `scripts/patch-gps.cjs` à chaque `npm install` ;
-  - appli en arrière-plan hors heures de ski : la connexion au serveur se met **en veille au bout d'1 min** (plus de réveil de la radio toutes les 30 s), et se rouvre dès qu'on revient dans l'appli ;
+  - appli en arrière-plan hors heures de ski : la connexion au serveur se met **en veille au bout d'1 min** (retiré en 1.6 : ça coupait les notifs) ;
   - l'écran n'est plus redessiné quand l'appli est en arrière-plan (il l'était à chaque position reçue et toutes les 30 s à cause de la file des photos) ; les rafraîchissements périodiques (classement, webcam, pistes, compte à rebours) s'arrêtent écran caché.
 
 ### 1.4 — 14 décembre 2026 à 9 h 55
