@@ -8,6 +8,7 @@ import { icon } from '../icons.js';
 import { log } from '../log.js';
 
 const open = (url) => (isNative ? Browser.open({ url }) : window.open(url, '_blank'));
+let panX = 0.5; // position horizontale dans le panorama (0 = gauche, 1 = droite), gardée d'une photo à l'autre
 let root, info = null, camId = LS.get('webcam', 'puntabagna'), pos = null, loading = false, lastLoad = 0;
 const fmtAlt = (n) => n.toLocaleString('fr-FR') + ' m';
 const hh = (t) => t.replace(':', ' h ');
@@ -39,7 +40,15 @@ export function update() {
   const latest = !hist.length || pos === hist.length - 1;
 
   const img = h('img', { class: 'webcam-img', alt: `Webcam ${cam.name}`, onclick: () => img.src && zoom(img.src, cam, shot) });
-  const frame = h('div', { class: 'webcam-frame' }, img, h('div', { class: 'webcam-badge' }, latest ? h('i', { class: 'live-dot' }) : null, shot ? `${shot.date === parisNow(serverNow()).date ? '' : dayLabel(shot.date) + ' · '}${hh(shot.time)}` : '…'));
+  // Panorama (Skaping : image ~5 fois plus large que haute) : pleine hauteur du cadre, on le fait défiler du doigt.
+  const scroller = h('div', { class: 'webcam-scroll', onscroll: () => { const m = scroller.scrollWidth - scroller.clientWidth; if (m > 0) panX = scroller.scrollLeft / m; } }, img);
+  img.onload = () => {
+    const pano = img.naturalWidth / img.naturalHeight > 2;
+    frame.classList.toggle('pano', pano);
+    frame.classList.add('ready');
+    if (pano) requestAnimationFrame(() => { scroller.scrollLeft = panX * (scroller.scrollWidth - scroller.clientWidth); });
+  };
+  const frame = h('div', { class: 'webcam-frame' }, scroller, h('div', { class: 'webcam-pan' }, '‹ glisse ›'), h('div', { class: 'webcam-badge' }, latest ? h('i', { class: 'live-dot' }) : null, shot ? `${shot.date === parisNow(serverNow()).date ? '' : dayLabel(shot.date) + ' · '}${hh(shot.time)}` : '…'));
   if (shot) {
     const path = latest ? `/api/webcam/${cam.id}.jpg?v=${shot.date}_${shot.time}` : `/api/webcam/${cam.id}.jpg?date=${shot.date}&time=${encodeURIComponent(shot.time)}`;
     authedUrl(path).then((u) => { img.src = u; }, () => frame.classList.add('broken'));
