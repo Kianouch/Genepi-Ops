@@ -40,7 +40,7 @@ export function update() {
       riskChips,
       h('button', { class: 'btn', onclick: () => open(b.links.avalanche) }, 'Lire le bulletin avalanche')),
     h('div', { class: 'actions-2' },
-      h('button', { class: 'btn big', onclick: () => open(b.links.webcam) }, '📷 Webcam'),
+      h('button', { class: 'btn big', onclick: () => document.querySelector('.navbar button[data-tab="webcam"]')?.click() }, '📷 Webcam'),
       h('button', { class: 'btn big ghost', onclick: () => open(b.links.pistes) }, '🎿 Pistes ouvertes')),
     h('small', { class: 'muted' }, `Météo Open-Meteo (modèle), mise à jour à ${hhmm(b.updated)}.`)
   );

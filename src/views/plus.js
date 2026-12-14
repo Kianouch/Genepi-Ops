@@ -1,6 +1,5 @@
 import { h, fill, sheet, toast, hhmm, dayLabel } from '../ui.js';
 import { store, dispatch, nameOf, serverNow, isNative, logout, req, pendingCount, LS, BASE } from '../api.js';
-import { CHECK_ITEMS } from '../../shared/reducer.js';
 import { parisNow } from '../../shared/compute.js';
 import { APP_VERSION, checkUpdate, deviceInfo, enableWebPush, sharing, currentPosition } from '../native.js';
 import { getLogs, clearLogs, errorCount } from '../log.js';
@@ -28,30 +27,14 @@ function switchEl(checked, onchange) {
 
 export function update() {
   if (!root) return;
-  const today = parisNow(serverNow()).date;
-  const day = store.state.checklist[today] || {};
-  const mine = day[store.me] || {};
   const phones = store.settings.phones || [{ label: 'Urgences', number: '112' }];
   const me = store.users.find((u) => u.id === store.me);
-
   const moments = [...store.state.moments].sort((a, b) => b.ts - a.ts);
   const byDate = {};
   for (const m of moments) (byDate[m.date] ||= []).push(m);
-  const done = CHECK_ITEMS.filter((it) => mine[it.id]).length;
-  const why = sharing.on ? 'Les potes te voient sur le radar' : 'Tu es invisible sur le radar';
 
   fill(root,
     h('h3', {}, 'Sécurité'),
-    h('div', { class: 'card' },
-      h('div', { class: 'row', style: { justifyContent: 'space-between', marginBottom: '4px' } },
-        h('b', {}, "Checklist hors-piste du jour"), h('span', { class: 'tag' }, `${done}/${CHECK_ITEMS.length}`)),
-      ...CHECK_ITEMS.map((it) => h('label', { class: 'check' },
-        h('input', { type: 'checkbox', checked: !!mine[it.id], onchange: (e) => dispatch('check.set', { date: today, user: store.me, item: it.id, value: e.target.checked }) }),
-        h('span', {}, it.label))),
-      h('small', {}, store.users.filter((u) => u.id !== store.me).map((u) => {
-        const n = CHECK_ITEMS.filter((it) => day[u.id]?.[it.id]).length;
-        return `${u.emoji} ${u.name} ${n}/${CHECK_ITEMS.length}${n === CHECK_ITEMS.length ? ' ✓' : ''}`;
-      }).join('   '))),
     h('div', { class: 'group' },
       rowLink({ ic: 'sos', tone: 'danger', title: 'Envoyer un SOS', sub: 'Ta position part tout de suite aux potes', onclick: openSOS, cls: 'danger-text' }),
       ...phones.map((p) => rowLink({ ic: 'phone', tone: 'neutral', title: p.label, sub: p.number, href: 'tel:' + p.number.replace(/\s/g, '') }))),
@@ -69,26 +52,50 @@ export function update() {
           m.lat ? h('button', { class: 'btn small ghost', title: 'Voir sur la carte', onclick: () => goRadar(m.lat, m.lon) }, icon('pin', 18)) : null,
           h('button', { class: 'btn small ghost', title: 'Supprimer', onclick: () => dispatch('moment.del', { id: m.id }) }, icon('close', 16))))))),
 
-    h('h3', {}, 'Appli'),
+    h('h3', {}, 'Réglages'),
     h('div', { class: 'group' },
-      rowLink({ ic: 'palette', title: 'Apparence', sub: appearanceLabel(), onclick: openAppearance }),
-      rowLink({ ic: 'share', tone: 'success', title: 'Partager ma position', sub: why, onclick: () => { sharing.on = !sharing.on; update(); }, right: switchEl(sharing.on, (v) => { sharing.on = v; update(); }) }),
-      !isNative ? rowLink({ ic: 'bell', tone: 'accent', title: 'Notifications', sub: LS.get('webpush', false) ? 'Actives (toucher pour réactiver)' : 'À activer pour les SOS, RDV et tournées', onclick: enableWebPush }) : null,
-      rowLink({ ic: 'bar', tone: 'accent', title: 'Bars', sub: 'Détection auto des tournées de bière', onclick: openVenues }),
-      rowLink({ ic: 'refresh', tone: 'neutral', title: 'Mises à jour', sub: `Version ${APP_VERSION}${store.serverVersion ? ' · serveur ' + store.serverVersion : ''}`, onclick: () => checkUpdate({ silent: false }) }),
-      rowLink({ ic: 'bug', tone: 'neutral', title: 'Envoyer les logs', sub: errorCount() ? `${errorCount()} erreur(s) depuis le dernier envoi` : 'En cas de bug', onclick: sendLogs }),
-      isNative ? rowLink({ ic: 'server', tone: 'neutral', title: 'Serveur', sub: BASE, onclick: changeServer }) : null),
-
-    isAdmin() ? h('h3', {}, 'Admin') : null,
-    isAdmin() ? h('div', { class: 'group' },
-      rowLink({ ic: 'tools', title: 'Écran admin', sub: 'Journal, téléphones, stockage', onclick: openAdmin }),
-      store.settings.plan?.available ? rowLink({ ic: 'mountain', title: 'Calage du plan des pistes', sub: `${planPoints().length} point(s) calé(s)`, onclick: openPlanCalib }) : null) : null,
-
-    h('h3', {}, 'Compte'),
-    h('div', { class: 'group' },
-      rowLink({ ic: 'user', tone: 'neutral', title: me ? `${me.emoji} ${me.name}` : nameOf(store.me), sub: `${store.online ? 'En ligne' : 'Hors ligne'} · ${pendingCount()} modif(s) en attente d'envoi`, right: null }),
-      rowLink({ ic: 'logout', tone: 'danger', title: 'Se déconnecter', onclick: logout, cls: 'danger-text', right: null }))
+      rowLink({ ic: 'tools', tone: 'neutral', title: 'Réglages', sub: 'Apparence, position, notifications, mises à jour, compte', onclick: openSettings }),
+      isAdmin() ? rowLink({ ic: 'shield', title: 'Admin', sub: 'Journal, téléphones, calage du plan, bars', onclick: openAdminMenu }) : null),
+    h('small', { class: 'muted', style: { textAlign: 'center', margin: '14px 0 0' } }, `${me ? me.emoji + ' ' + me.name + ' · ' : ''}Génépi Ops ${APP_VERSION}`)
   );
+}
+
+// ---------- Réglages (page à part) ----------
+function openSettings() {
+  sheet('Réglages', (close) => {
+    const wrap = h('div');
+    const render = () => {
+      const me = store.users.find((u) => u.id === store.me);
+      const why = sharing.on ? 'Les potes te voient sur le radar' : 'Tu es invisible sur le radar';
+      fill(wrap,
+        h('h3', {}, 'Affichage et position'),
+        h('div', { class: 'group' },
+          rowLink({ ic: 'palette', title: 'Apparence', sub: appearanceLabel(), onclick: () => openAppearance(render) }),
+          rowLink({ ic: 'share', tone: 'success', title: 'Partager ma position', sub: why, onclick: () => { sharing.on = !sharing.on; render(); update(); }, right: switchEl(sharing.on, (v) => { sharing.on = v; render(); update(); }) }),
+          !isNative ? rowLink({ ic: 'bell', tone: 'accent', title: 'Notifications', sub: LS.get('webpush', false) ? 'Actives (toucher pour réactiver)' : 'À activer pour les SOS, RDV et tournées', onclick: enableWebPush }) : null,
+          !isAdmin() ? rowLink({ ic: 'bar', tone: 'accent', title: 'Bars', sub: 'Détection auto des tournées de bière', onclick: openVenues }) : null),
+        h('h3', {}, 'Appli'),
+        h('div', { class: 'group' },
+          rowLink({ ic: 'refresh', tone: 'neutral', title: 'Mises à jour', sub: `Version ${APP_VERSION}${store.serverVersion ? ' · serveur ' + store.serverVersion : ''}`, onclick: () => checkUpdate({ silent: false }) }),
+          rowLink({ ic: 'bug', tone: 'neutral', title: 'Envoyer les logs', sub: errorCount() ? `${errorCount()} erreur(s) depuis le dernier envoi` : 'En cas de bug', onclick: sendLogs }),
+          isNative ? rowLink({ ic: 'server', tone: 'neutral', title: 'Serveur', sub: BASE, onclick: changeServer }) : null),
+        h('h3', {}, 'Compte'),
+        h('div', { class: 'group' },
+          rowLink({ ic: 'user', tone: 'neutral', title: me ? `${me.emoji} ${me.name}` : nameOf(store.me), sub: `${store.online ? 'En ligne' : 'Hors ligne'} · ${pendingCount()} modif(s) en attente d'envoi`, right: null }),
+          rowLink({ ic: 'logout', tone: 'danger', title: 'Se déconnecter', onclick: () => { close(); logout(); }, cls: 'danger-text', right: null })));
+    };
+    render();
+    return wrap;
+  });
+}
+
+// ---------- Admin (page à part) ----------
+function openAdminMenu() {
+  sheet('Admin', (close) => h('div', {},
+    h('div', { class: 'group' },
+      rowLink({ ic: 'tools', title: 'Écran admin', sub: 'Journal, téléphones, stockage, blocages', onclick: () => { close(); openAdmin(); } }),
+      store.settings.plan?.available ? rowLink({ ic: 'mountain', title: 'Calage du plan des pistes', sub: `${planPoints().length} point(s) calé(s)`, onclick: () => { close(); openPlanCalib(); } }) : null,
+      rowLink({ ic: 'bar', tone: 'accent', title: 'Bars', sub: 'Calibrer le Fart et le Celtic', onclick: () => { close(); openVenues(); } }))));
 }
 
 // ---------- Apparence : thème jour / nuit / système + plein soleil ----------
@@ -96,15 +103,15 @@ function appearanceLabel() {
   if (sunMode()) return 'Plein soleil';
   return THEMES.find((t) => t.id === themePref())?.label || 'Comme le téléphone';
 }
-export function openAppearance() {
+export function openAppearance(onChange) {
   sheet('Apparence', () => {
     const wrap = h('div');
     const render = () => fill(wrap,
       h('label', {}, 'Thème'),
-      h('div', { class: 'seg' }, ...THEMES.map((t) => h('button', { class: themePref() === t.id && !sunMode() ? 'on' : '', onclick: () => { setSun(false); setTheme(t.id); render(); update(); } }, icon(t.icon, 22), t.label))),
+      h('div', { class: 'seg' }, ...THEMES.map((t) => h('button', { class: themePref() === t.id && !sunMode() ? 'on' : '', onclick: () => { setSun(false); setTheme(t.id); render(); update(); onChange?.(); } }, icon(t.icon, 22), t.label))),
       h('small', { style: { margin: '6px 2px 0' } }, '« Comme le téléphone » suit le mode sombre d\'Android ou de l\'iPhone.'),
       h('div', { class: 'group', style: { marginTop: '16px' } },
-        rowLink({ ic: 'sun', tone: 'accent', title: 'Plein soleil', sub: 'Contraste maximal, gros boutons (avec des gants)', onclick: () => {}, right: switchEl(sunMode(), (v) => { setSun(v); render(); update(); }) })));
+        rowLink({ ic: 'sun', tone: 'accent', title: 'Plein soleil', sub: 'Contraste maximal, gros boutons (avec des gants)', onclick: () => {}, right: switchEl(sunMode(), (v) => { setSun(v); render(); update(); onChange?.(); }) })));
     render();
     return wrap;
   });

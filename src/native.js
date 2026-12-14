@@ -89,6 +89,15 @@ export async function currentPosition() {
 
 // ---------- Notifications ----------
 let notifId = 1000;
+// Notif touchée qui vise un onglet (extra.tab), ex. le bulletin du matin ouvre la webcam.
+let tabHandler = null, pendingTab = null;
+export function onNotifTab(fn) { tabHandler = fn; if (pendingTab) { fn(pendingTab); pendingTab = null; } }
+if (isNative) LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
+  const tab = notification?.extra?.tab;
+  if (!tab) return;
+  if (tabHandler) tabHandler(tab); else pendingTab = tab;
+}).catch?.(() => {});
+
 export async function setupNotifications() {
   if (isNative) {
     try {
@@ -141,7 +150,7 @@ export async function scheduleMorning(bulletin) {
   const body = d ? `${d.sky}, ${Math.round(d.tminHaut)}/${Math.round(d.tmaxHaut)}° en haut, ${d.snowfallHaut || 0} cm de fraîche, vent ${Math.round(d.wind)} km/h` : 'Ouvre le bulletin';
   try {
     await LocalNotifications.cancel({ notifications: [{ id: 800 }] });
-    await LocalNotifications.schedule({ notifications: [{ id: 800, title: '☀️ Bulletin du matin', body, channelId: 'matin', schedule: { at: target, allowWhileIdle: true } }] });
+    await LocalNotifications.schedule({ notifications: [{ id: 800, title: '☀️ Bulletin du matin', body, channelId: 'matin', extra: { tab: 'webcam' }, schedule: { at: target, allowWhileIdle: true } }] });
   } catch (e) { log('warn', 'notif 8 h', e); }
 }
 

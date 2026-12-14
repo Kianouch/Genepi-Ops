@@ -2,12 +2,13 @@ import './log.js';
 import './style.css';
 import { h, sheet, toast, ago } from './ui.js';
 import { session, store, subscribe, connect, refresh, flush, login, req, onEvent, dispatch, pendingCount, nameOf, isNative, serverNow } from './api.js';
-import { setupNotifications, notifyOp, checkUpdate, scheduleMorning, scheduleLoto, onResume, APP_VERSION, enableWebPush } from './native.js';
+import { setupNotifications, onNotifTab, notifyOp, checkUpdate, scheduleMorning, scheduleLoto, onResume, APP_VERSION, enableWebPush } from './native.js';
 import { log } from './log.js';
 import * as radar from './views/radar.js';
 import * as comptes from './views/comptes.js';
 import * as genepi from './views/genepi.js';
 import * as bulletin from './views/bulletin.js';
+import * as webcam from './views/webcam.js';
 import * as plus from './views/plus.js';
 import { watchAchievements } from './achievements-ui.js';
 import { icon } from './icons.js';
@@ -45,9 +46,13 @@ const TABS = [
   { id: 'comptes', label: 'Comptes', icon: 'wallet', view: comptes },
   { id: 'genepi', label: 'Génépi', title: 'Génépi', icon: 'glass', view: genepi },
   { id: 'bulletin', label: 'Météo', title: 'Bulletin', icon: 'weather', view: bulletin },
+  { id: 'webcam', label: 'Webcam', title: 'Webcam', icon: 'camera', view: webcam },
   { id: 'plus', label: 'Plus', title: 'Plus', icon: 'more', view: plus }
 ];
-let current = localStorage.getItem('genepi.tab') || 'radar';
+// Onglet demandé par une notif (ex. bulletin du matin -> /?tab=webcam), sinon le dernier ouvert.
+const askedTab = new URLSearchParams(location.search).get('tab');
+let current = askedTab || localStorage.getItem('genepi.tab') || 'radar';
+if (askedTab) history.replaceState(null, '', location.pathname);
 const panes = {};
 let titleEl, subEl;
 // Seul l'onglet affiché est redessiné ; les autres le seront quand on les ouvre.
@@ -60,7 +65,7 @@ function start() {
   subEl = h('div', { class: 'appbar-sub' });
   const header = h('header', { class: 'appbar' },
     h('div', { class: 'appbar-text' }, titleEl, subEl),
-    h('button', { class: 'icon-btn', title: 'Apparence', 'aria-label': 'Apparence', onclick: plus.openAppearance }, icon('palette')),
+    h('button', { class: 'icon-btn', title: 'Apparence', 'aria-label': 'Apparence', onclick: () => plus.openAppearance() }, icon('palette')),
     h('button', { class: 'sos-btn', onclick: () => plus.openSOS() }, icon('sos', 18), 'SOS'));
   const main = h('main', {});
   const nav = h('nav', { class: 'navbar' }, ...TABS.map((t) => h('button', { 'data-tab': t.id, onclick: () => select(t.id) },
@@ -76,6 +81,7 @@ function start() {
   comptes.mount(panes.comptes);
   genepi.mount(panes.genepi);
   bulletin.mount(panes.bulletin);
+  webcam.mount(panes.webcam);
   plus.mount(panes.plus, { onShowOnMap: (lat, lon) => { select('radar'); radar.focus(lat, lon); } });
   for (const t of TABS) dirty.add(t.id); // premier rendu depuis le cache local
   select(current);
@@ -102,6 +108,13 @@ function start() {
   onEvent(notifyOp);
 
   setupNotifications();
+  // Toucher une notif qui vise un onglet : Android (notif locale) et web app (service worker).
+  onNotifTab((tab) => TABS.some((t) => t.id === tab) && select(tab));
+  navigator.serviceWorker?.addEventListener?.('message', (e) => {
+    if (e.data?.type !== 'open') return;
+    const tab = new URL(e.data.url, location.origin).searchParams.get('tab');
+    if (tab && TABS.some((t) => t.id === tab)) select(tab);
+  });
   connect();
   refresh().catch((e) => log('warn', 'premier chargement', e.message));
   flush();
@@ -120,6 +133,7 @@ function renderSub() {
 }
 
 function select(id) {
+  if (!TABS.some((t) => t.id === id)) id = 'radar';
   current = id;
   const tab = TABS.find((t) => t.id === id);
   titleEl.textContent = tab.title || tab.label;
@@ -129,6 +143,7 @@ function select(id) {
   if (dirty.has(id)) render(id);
   document.querySelectorAll('.navbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
   if (id === 'radar') radar.show();
+  if (id === 'webcam') webcam.show();
   window.scrollTo(0, 0);
 }
 

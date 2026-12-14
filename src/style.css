@@ -317,3 +317,27 @@ body.sun .chip { border: 2px solid #000; min-height: 50px; font-size: 18px; }
 body.sun .chip.on { background: var(--primary); color: #fff; }
 body.sun small { font-size: 15.5px; }
 body.sun h3 { color: #000; }
+
+/* ---------- Webcam ---------- */
+.webcam-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 2px 10px; }
+.webcam-name { font-size: 20px; font-weight: 750; letter-spacing: -.01em; }
+.webcam-frame { position: relative; border-radius: var(--r-lg); overflow: hidden; background: var(--surface-3); min-height: 190px; border: 1px solid var(--line); box-shadow: var(--shadow); }
+.webcam-img { display: block; width: 100%; height: auto; cursor: zoom-in; }
+.webcam-frame.broken::after { content: 'Photo indisponible pour l’instant'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-weight: 600; }
+.webcam-badge { position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 6px; background: rgba(10, 17, 28, .72); color: #fff; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; backdrop-filter: blur(6px); }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #ff4d4f; box-shadow: 0 0 0 0 rgba(255, 77, 79, .7); animation: live 1.8s infinite; }
+@keyframes live { 70% { box-shadow: 0 0 0 7px rgba(255, 77, 79, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 77, 79, 0); } }
+.webcam-time { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; }
+.webcam-time .icon-btn:first-child svg { transform: rotate(180deg); }
+.webcam-time .icon-btn:disabled { opacity: .3; }
+.webcam-range { flex: 1; margin: 0; padding: 0; height: 32px; accent-color: var(--primary); background: none; border: 0; box-shadow: none !important; }
+.webcam-hint { text-align: center; margin: 2px 0 0; }
+.webcam-empty { text-align: center; padding: 28px 18px; }
+.webcam-zoom { position: fixed; inset: 0; z-index: 2600; background: #000; display: flex; align-items: center; justify-content: center; animation: fadein .2s; }
+.webcam-zoom.pano { justify-content: flex-start; overflow-x: auto; overflow-y: hidden; }
+.webcam-zoom.pano img { max-width: none; height: 100%; max-height: none; }
+.webcam-zoom img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.webcam-zoom .icon-btn { position: absolute; top: calc(10px + var(--safe-top)); right: 10px; background: rgba(255,255,255,.15); color: #fff; }
+.webcam-zoom-cap { position: absolute; bottom: calc(16px + var(--safe-bottom)); left: 0; right: 0; text-align: center; color: #fff; font-weight: 600; text-shadow: 0 1px 4px #000; }
+.navbar button { max-width: 96px; }
+.navbar .nav-ind { width: 52px; }

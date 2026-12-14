@@ -1,5 +1,5 @@
 // Service worker : appli utilisable hors ligne + notifications push (iPhone).
-const CACHE = 'genepi-v1';
+const CACHE = 'genepi-v2';
 const TILES = 'genepi-tiles';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon-192.png'])).then(() => self.skipWaiting()));
@@ -23,9 +23,16 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data.json(); } catch { d = { title: 'Génépi Ops', body: e.data?.text() }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Génépi Ops', { body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.urgent ? 'urgent-' + Date.now() : undefined, requireInteraction: !!d.urgent }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Génépi Ops', { body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.urgent ? 'urgent-' + Date.now() : undefined, requireInteraction: !!d.urgent, data: { url: d.url || '/' } }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => (list[0] ? list[0].focus() : self.clients.openWindow('/'))));
+  // La notif peut viser un onglet (ex. bulletin du matin -> /?tab=webcam).
+  const url = e.notification.data?.url || '/';
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => {
+    const c = list[0];
+    if (!c) return self.clients.openWindow(url);
+    if (url !== '/') c.postMessage({ type: 'open', url });
+    return c.focus();
+  }));
 });

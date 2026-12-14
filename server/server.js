@@ -11,6 +11,7 @@ import { emptyState, apply, NOTIFY_TYPES } from '../shared/reducer.js';
 import { parisNow, distM, toCSV, skiStats } from '../shared/compute.js';
 import { unlockedMap, allAchievements } from '../shared/achievements.js';
 import { openStore, KEEP_MS } from './store.js';
+import { createWebcams } from './webcam.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -460,6 +461,15 @@ const server = http.createServer(async (req, res) => {
         return send(res, r.ok ? 200 : 500, r);
       }
       if (p === '/api/bulletin') return send(res, 200, bulletin || {});
+      if (p === '/api/webcams') return send(res, 200, webcams.info());
+      if (p.startsWith('/api/webcam/')) {
+        const id = path.basename(p, '.jpg');
+        const date = url.searchParams.get('date'), time = url.searchParams.get('time');
+        if (!date) await webcams.ensureFresh(id);
+        const fp = webcams.file(id, date, time);
+        if (!fp) return send(res, 404, { error: 'webcam inconnue' });
+        return sendFile(res, fp, date ? 'private, max-age=604800' : 'private, no-cache', 'pas encore de photo');
+      }
       if (p === '/api/stats') {
         const date = url.searchParams.get('date') || parisNow().date;
         return send(res, 200, { date, stats: statsFor(date) });
@@ -646,9 +656,18 @@ setInterval(() => {
     meta.bulletinSent = date; save();
     const d = bulletin.days.find((x) => x.date === date);
     const risk = state.risk[date]?.value;
-    pushTo(null, { title: '☀️ Bulletin du matin', body: d ? `${d.sky}, ${Math.round(d.tminHaut)}/${Math.round(d.tmaxHaut)}° en haut, ${d.snowfallHaut || 0} cm de fraîche` + (risk ? `, risque ${risk}/5` : '') : 'Ouvre l\'appli' });
+    pushTo(null, { url: '/?tab=webcam', title: '☀️ Bulletin du matin', body: d ? `${d.sky}, ${Math.round(d.tminHaut)}/${Math.round(d.tmaxHaut)}° en haut, ${d.snowfallHaut || 0} cm de fraîche` + (risk ? `, risque ${risk}/5` : '') : 'Ouvre l\'appli' });
   }
 }, 60e3);
+
+// ---------- Webcams (Skaping) : Punta Bagna toutes les 10 min, de 6 h à 21 h ----------
+const webcams = createWebcams({ dataDir: DATA, cams: cfg.webcams, log });
+function webcamTick() {
+  const { hour } = parisNow();
+  if (hour >= 6 && hour < 21) webcams.tick().catch((e) => log('webcam', e.message));
+}
+setTimeout(webcamTick, 3000);
+setInterval(webcamTick, 10 * 60e3);
 
 // ---------- Logs vers GitHub ----------
 async function sendLogs(user, { text = '', version = '?', device = '?', note = '' }) {

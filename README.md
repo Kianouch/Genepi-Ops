@@ -58,8 +58,9 @@
 | 🗺️ **Radar** | **Classement du jour** (km, dénivelé, altitude max, temps de ski, estimés depuis les points du radar). Position de chacun sur la carte (OpenTopoMap + pistes OpenSnowMap) avec l'heure de la dernière mise à jour et la distance. Bouton **RDV** (lieu + heure, notifié aux autres). Bouton **⭐ Moment épique**. Partage coupé automatiquement hors heures de ski et à l'appart, ou à la main. |
 | 💶 **Comptes** | Ajout d'une dépense en quelques taps (montant, catégorie, qui paie, pour qui). Partage au prorata des jours de présence. Jauges bouffe (30 €/jour/pers.) et bar + Génépi (60 €/jour/pers.), du jour et du séjour. Soldes et « qui doit quoi ». Export CSV. |
 | 🥃 **Génépi** | Compteur de tournées (qui a payé, combien, shots bus), qui est en retard, badges **Mécène**, **Pique-assiette**, **Foie d'acier**, et des **achievements secrets** (animation + notif au déblocage). Types de tournée : 🥃 Génépi, 🍺 Fart, 🍻 Bière (bar détecté par GPS). Bouton **Tournée !** : compte à rebours synchronisé sur tous les téléphones, photo automatique au même instant, **triptyque** avec numéro, date, heure et payeur, à partager. |
-| ☀️ **Météo** (bulletin) | Météo sommet (~2 700 m) et village (1 550 m) : température, ciel, vent, hauteur de neige, neige fraîche, isotherme 0 °C, prévisions à 3 jours (Open-Meteo). Risque d'avalanche du jour noté par la bande, lien vers le bulletin officiel, webcam, pistes ouvertes. Notification à 8 h. |
-| ⋯ **Plus** | Checklist hors-piste du jour (DVA, pelle, sonde, risque lu) avec l'état des autres. **SOS**. Numéros d'urgence. Liste des moments épiques (pour retrouver les rushes GoPro). Menus façon réglages du téléphone : apparence, partage de position, notifications, bars, mises à jour, logs, admin, compte. |
+| ☀️ **Météo** (bulletin) | Météo sommet (~2 700 m) et village (1 550 m) : température, ciel, vent, hauteur de neige, neige fraîche, isotherme 0 °C, prévisions à 3 jours (Open-Meteo). Risque d'avalanche du jour noté par la bande, lien vers le bulletin officiel, webcam, pistes ouvertes. Notification à 8 h, qui ouvre l'onglet Webcam. |
+| 📷 **Webcam** | Webcam Skaping de **Punta Bagna** (2 737 m) : dernière photo en grand (plein écran au toucher, panoramas qui défilent), curseur pour revoir les photos du jour et de la veille, autres caméras de Valfréjus (Plateau d'Arrondaz, Petit Vallon, départ télécabine), lien vers le direct Skaping. Le serveur récupère les photos toutes les 10 min de 6 h à 21 h. La notif météo de 8 h ouvre cet onglet. |
+| ⋯ **Plus** | **SOS** et numéros d'urgence, moments épiques (pour retrouver les rushes GoPro). **Réglages** dans une page à part (apparence, partage de position, notifications, mises à jour, logs, serveur, compte) et **Admin** (écran admin, calage du plan, bars). |
 
 **Apparence** : thème **jour / nuit** qui suit le réglage d'Android ou de l'iPhone, ou choisi à la main (Plus › Apparence, ou l'icône palette en haut), et mode **plein soleil** (contraste maximal, gros boutons pour les gants). Palette « station de ski » : bleu glacier, neige, ardoise, couleurs de pistes pour les états.
 
@@ -213,6 +214,7 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `planSeeds` | Points de départ approximatifs du calage du plan (`[{ x, y, lat, lon, label }]`), utilisés tant qu'il y a moins de 3 points calés depuis l'appli |
 | `db` | Connexion MariaDB : `socketPath` (ou `host`/`port`), `user`, `password`, `database`. Absent : stockage dans `data/state.json`. Rempli par `genepi-db-setup` |
 | `sejour` | Séjour courant : `slug` (identifiant stable) et `name`. Changer de `slug` = repartir sur un séjour vierge, l'ancien reste en base |
+| `webcams` | Caméras de l'onglet Webcam (`[{ id, name, alt, page, history }]`, `page` = page Skaping de la caméra). Par défaut : les 4 caméras de Valfréjus, Punta Bagna avec historique |
 | `comptesCsv` | Chemin du tableur des comptes tenu à jour (par défaut `data/comptes.csv`) |
 
 ### Achievements perso (`customAchievements`)
@@ -304,6 +306,12 @@ deploy/         install.sh, mariadb-setup.sh, vhosts Apache/nginx, service syste
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
+
+### 1.2 — 14 décembre 2026 à 8 h 07
+- 📷 **Onglet Webcam** : la webcam Skaping de **Punta Bagna** en grand, avec un curseur pour revoir les photos du jour et de la veille, plein écran au toucher, et les autres caméras de Valfréjus en un tap. Le serveur récupère les photos toutes les 10 min (6 h à 21 h) et les garde 2 jours dans `data/webcam/`.
+- ☀️ La **notif météo de 8 h** ouvre directement l'onglet Webcam (notif locale Android et push de la web app iPhone).
+- 🧹 **Checklist hors-piste retirée** (pas de hors-piste cette année).
+- ⋯ **Onglet Plus allégé** : SOS et urgences, moments épiques, puis **Réglages** et **Admin** dans des pages à part.
 
 ### 1.1 — 13 décembre 2026 à 13 h 45
 - 🐛 Radar sur la web app : le message disait « Ta position vient de ton appli iPhone » à tout le monde. Il nomme maintenant le bon appareil (« ton appli Android » ou « ton appli iPhone »), d'après l'appli native vue sur ce compte.
