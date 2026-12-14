@@ -1,5 +1,5 @@
 // Écran d'admin : réservé aux comptes listés dans settings.admins (vérifié aussi côté serveur).
-import { h, fill, sheet, toast } from '../ui.js';
+import { h, fill, sheet, toast, hhmm } from '../ui.js';
 import { req, store, nameOf } from '../api.js';
 
 const KINDS = [['all', 'Tout'], ['op', 'Actions'], ['login', 'Connexions'], ['admin', 'Admin']];
@@ -31,6 +31,7 @@ export function openAdmin() {
       h('button', { class: 'btn small', onclick: load }, '🔄 Rafraîchir'),
       h('h3', {}, 'Serveur'),
       h('p', {}, `v${s.version} · Node ${s.node} · en route depuis ${dur(s.uptime)} · ${mo(s.rss)} de RAM`),
+      d.pistes && h('p', {}, d.pistes.error && !d.pistes.updated ? `⛷️ État des pistes : ⚠️ ${d.pistes.error}` : d.pistes.updated ? `⛷️ État des pistes : ${d.pistes.lifts} remontées, ${d.pistes.trails} pistes (${d.pistes.source === 'lumiplay' ? 'carte interactive' : 'bulletin'}, ${hhmm(d.pistes.updated)})${d.pistes.error ? ` · ⚠️ ${d.pistes.error}` : ''}` : '⛷️ État des pistes : pas encore récupéré'),
       s.storage && h('p', {}, s.storage === 'mariadb' ? `🗄️ MariaDB · séjour « ${s.sejour} »${s.pendingWrites ? ` · ⚠️ ${s.pendingWrites} écriture(s) en attente (base injoignable ?)` : ''}` : '🗄️ Fichier state.json (pas de base configurée)'),
       h('p', { class: 'muted' }, `${s.wsTotal} connexion(s) temps réel · op n°${s.seq} · photos ${d.data.photos.files} (${mo(d.data.photos.bytes)}) · données ${mo(d.data.data.bytes)}`),
       h('p', { class: 'muted' }, `${d.counts.expenses} dépenses · ${d.counts.tournees} tournées · ${d.counts.moments} moments · ${d.counts.rdvs} RDV · ${d.counts.sos} SOS`),

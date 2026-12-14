@@ -347,5 +347,36 @@ body.sun h3 { color: #000; }
 .webcam-zoom img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .webcam-zoom .icon-btn { position: absolute; top: calc(10px + var(--safe-top)); right: 10px; background: rgba(255,255,255,.15); color: #fff; }
 .webcam-zoom-cap { position: absolute; bottom: calc(16px + var(--safe-bottom)); left: 0; right: 0; text-align: center; color: #fff; font-weight: 600; text-shadow: 0 1px 4px #000; }
-.navbar button { max-width: 96px; }
-.navbar .nav-ind { width: 52px; }
+.navbar button { max-width: 90px; min-width: 0; }
+.navbar .nav-ind { width: 46px; }
+.navbar small { font-size: 11px; letter-spacing: -.01em; white-space: nowrap; }
+body.sun .navbar small { font-size: 12px; }
+
+/* ---------- Pistes : compte à rebours ---------- */
+.lift-cd { text-align: center; padding: 18px 16px 16px; border: 0; color: #fff; transition: background .4s; }
+.lift-cd small, .lift-cd b { color: inherit; opacity: .92; }
+.lift-cd.green { background: linear-gradient(135deg, #1f9d55, #137a40); }
+.lift-cd.orange { background: linear-gradient(135deg, #f08c00, #d06a00); }
+.lift-cd.red { background: linear-gradient(135deg, #e0313b, #b01822); animation: cdpulse 1.6s ease-in-out infinite; }
+.lift-cd.grey { background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); }
+.lift-cd.grey small { color: var(--muted); }
+.cd-big { font-size: 64px; font-weight: 800; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
+.lift-cd.grey .cd-big { font-size: 40px; }
+.cd-mood { display: block; font-size: 19px; margin-bottom: 2px; }
+.cd-steps { display: flex; gap: 6px; margin-top: 14px; }
+.cd-step { flex: 1; background: rgba(255,255,255,.16); border-radius: 12px; padding: 7px 4px; display: flex; flex-direction: column; }
+.cd-step b { font-size: 16px; } .cd-step small { font-size: 11.5px; line-height: 1.2; }
+.cd-step.on { background: rgba(255,255,255,.95); color: #111; } .cd-step.on small { color: #333; }
+.cd-step.done { opacity: .45; text-decoration: line-through; }
+@keyframes cdpulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, #e0313b 30%, transparent); } }
+body.sun .lift-cd.green { background: #0b7a3b; } body.sun .lift-cd.orange { background: #c25a00; } body.sun .lift-cd.red { background: #b0101a; }
+.pistes-list .item { cursor: default; padding: 10px 2px; }
+.pi-ic { font-size: 20px; width: 34px; text-align: center; flex: none; }
+.lvl { width: 14px; height: 14px; border-radius: 50%; margin: 0 10px; flex: none; background: var(--muted); }
+.lvl.green { background: #1f9d55; } .lvl.blue { background: #1f6fd1; } .lvl.red { background: #d7373f; } .lvl.black { background: #111; border: 1px solid #888; }
+.st-pill { font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; flex: none; }
+.st-pill.ok { background: var(--success-soft); color: var(--success); }
+.st-pill.ko { background: var(--danger-soft); color: var(--danger); }
+.st-pill.soon { background: var(--warn-soft); color: var(--warn); }
+.st-pill.unk { background: var(--surface-2); color: var(--muted); }
+.center { text-align: center; display: block; }

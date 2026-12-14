@@ -9,6 +9,7 @@ import * as comptes from './views/comptes.js';
 import * as genepi from './views/genepi.js';
 import * as bulletin from './views/bulletin.js';
 import * as webcam from './views/webcam.js';
+import * as pistes from './views/pistes.js';
 import * as plus from './views/plus.js';
 import { watchAchievements } from './achievements-ui.js';
 import { icon } from './icons.js';
@@ -43,6 +44,7 @@ async function showLogin() {
 
 const TABS = [
   { id: 'radar', label: 'Radar', icon: 'radar', view: radar },
+  { id: 'pistes', label: 'Pistes', title: 'Pistes', icon: 'lift', view: pistes },
   { id: 'comptes', label: 'Comptes', icon: 'wallet', view: comptes },
   { id: 'genepi', label: 'Génépi', title: 'Génépi', icon: 'glass', view: genepi },
   { id: 'bulletin', label: 'Météo', title: 'Bulletin', icon: 'weather', view: bulletin },
@@ -82,6 +84,7 @@ function start() {
   genepi.mount(panes.genepi);
   bulletin.mount(panes.bulletin);
   webcam.mount(panes.webcam);
+  pistes.mount(panes.pistes);
   plus.mount(panes.plus, { onShowOnMap: (lat, lon) => { select('radar'); radar.focus(lat, lon); } });
   for (const t of TABS) dirty.add(t.id); // premier rendu depuis le cache local
   select(current);
@@ -144,6 +147,7 @@ function select(id) {
   document.querySelectorAll('.navbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
   if (id === 'radar') radar.show();
   if (id === 'webcam') webcam.show();
+  if (id === 'pistes') pistes.show();
   window.scrollTo(0, 0);
 }
 

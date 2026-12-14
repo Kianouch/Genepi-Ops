@@ -59,6 +59,7 @@
 | 💶 **Comptes** | Ajout d'une dépense en quelques taps (montant, catégorie, qui paie, pour qui). Partage au prorata des jours de présence. Jauges bouffe (30 €/jour/pers.) et bar + Génépi (60 €/jour/pers.), du jour et du séjour. Soldes et « qui doit quoi ». Export CSV. |
 | 🥃 **Génépi** | Compteur de tournées (qui a payé, combien, shots bus), qui est en retard, badges **Mécène**, **Pique-assiette**, **Foie d'acier**, et des **achievements secrets** (animation + notif au déblocage). Types de tournée : 🥃 Génépi, 🍺 Fart, 🍻 Bière (bar détecté par GPS). Bouton **Tournée !** : compte à rebours synchronisé sur tous les téléphones, photo automatique au même instant, **triptyque** avec numéro, date, heure et payeur, à partager. |
 | ☀️ **Météo** (bulletin) | Météo sommet (~2 700 m) et village (1 550 m) : température, ciel, vent, hauteur de neige, neige fraîche, isotherme 0 °C, prévisions à 3 jours (Open-Meteo). Risque d'avalanche du jour noté par la bande, lien vers le bulletin officiel, webcam, pistes ouvertes. Notification à 8 h, qui ouvre l'onglet Webcam. |
+| 🚡 **Pistes** | **Compte à rebours avant la dernière montée de la télécabine** tout en haut, en **vert** (plus d'1 h, large), **orange** (20 min à 1 h, rapproche-toi) ou **rouge** (moins de 20 min, fonce), à la seconde près sous l'heure ; puis fermeture des remontées et dernière descente. Horaires officiels de la station (19/12 au 06/02 : 9 h – 16 h 15, dernière montée 16 h, dernière descente 16 h 30 ; 07/02 au 09/04 : 9 h – 16 h 45, 16 h 30, 17 h). Ensuite l'état de chaque remontée et piste (ouvert, fermé, prévu, horaires), lu par le serveur sur le bulletin Lumiplan de Valfréjus toutes les 10 min (7 h à 19 h), et un lien vers le plan des pistes en direct. |
 | 📷 **Webcam** | Webcam Skaping de **Punta Bagna** (2 737 m) : dernière photo en grand (le panorama défile du doigt, plein écran au toucher), curseur pour revoir les photos du jour et de la veille, autres caméras de Valfréjus (Plateau d'Arrondaz, Petit Vallon, départ télécabine), lien vers le direct Skaping. Le serveur récupère les photos toutes les 10 min de 6 h à 21 h. La notif météo de 8 h ouvre cet onglet. |
 | ⋯ **Plus** | **SOS** et numéros d'urgence, moments épiques (pour retrouver les rushes GoPro). **Réglages** dans une page à part (apparence, partage de position, notifications, mises à jour, logs, serveur, compte) et **Admin** (écran admin, calage du plan, bars). |
 
@@ -214,6 +215,7 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `planSeeds` | Points de départ approximatifs du calage du plan (`[{ x, y, lat, lon, label }]`), utilisés tant qu'il y a moins de 3 points calés depuis l'appli |
 | `db` | Connexion MariaDB : `socketPath` (ou `host`/`port`), `user`, `password`, `database`. Absent : stockage dans `data/state.json`. Rempli par `genepi-db-setup` |
 | `sejour` | Séjour courant : `slug` (identifiant stable) et `name`. Changer de `slug` = repartir sur un séjour vierge, l'ancien reste en base |
+| `pistes` | Onglet Pistes, tout est facultatif : `{ station, bulletinUrl, mapId, liveUrl, periods }`. `periods` remplace les horaires de la station : `[{ from, until, open, close, gondolaUp, gondolaDown }]` (dates AAAA-MM-JJ, heures HH:MM). `mapId` = identifiant de la carte interactive Lumiplay, si on le connaît (sinon le bulletin suffit) |
 | `webcams` | Caméras de l'onglet Webcam (`[{ id, name, alt, page, history }]`, `page` = page Skaping de la caméra). Par défaut : les 4 caméras de Valfréjus, Punta Bagna avec historique |
 | `comptesCsv` | Chemin du tableur des comptes tenu à jour (par défaut `data/comptes.csv`) |
 
@@ -306,6 +308,13 @@ deploy/         install.sh, mariadb-setup.sh, vhosts Apache/nginx, service syste
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
+
+### 1.4 — 14 décembre 2026 à 9 h 55
+- 🚡 **Nouvel onglet Pistes** dans la barre du bas (7 onglets, libellés resserrés pour tenir sur les petits écrans).
+- ⏱️ Tout en haut, **le compte à rebours avant la dernière montée de la télécabine**, en gros et en couleur : **vert** s'il reste plus d'1 h, **orange** entre 20 min et 1 h, **rouge** (qui pulse) sous 20 min. Minutes et secondes sous l'heure. Puis, une fois passée, la fermeture des remontées et la dernière descente (en rouge). Avant l'ouverture : « ouvrent à 9 h » ; après : « Fermé, l'heure du génépi a sonné » ; hors saison : date d'ouverture.
+- Horaires officiels de Valfréjus 2026-2027 intégrés (valables même sans réseau), remplaçables dans la config (`pistes.periods`).
+- 🎿 **État des remontées et des pistes** (ouvert, fermé, prévu, hors saison, horaires du jour), triés ouverts d'abord, pistes avec leur couleur. Le serveur lit le bulletin Lumiplan de la station toutes les 10 min (7 h à 19 h) et à la demande ; l'écran admin montre la source et les erreurs.
+- Bouton « Plan des pistes en direct » (carte interactive de la station). Le bouton « Pistes » de la Météo ouvre maintenant ce nouvel onglet.
 
 ### 1.3 — 14 décembre 2026 à 9 h 13
 - 📷 Webcam : le **panorama de Punta Bagna** (image ~5 fois plus large que haute) n'occupait plus qu'une bande en haut du cadre. Il prend maintenant toute la hauteur du cadre et **défile du doigt** de gauche à droite (centré à l'ouverture, position gardée quand on fait défiler les heures). Les photos normales s'affichent en entier, sans vide dessous.

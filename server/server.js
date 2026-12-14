@@ -12,6 +12,7 @@ import { parisNow, distM, toCSV, skiStats } from '../shared/compute.js';
 import { unlockedMap, allAchievements } from '../shared/achievements.js';
 import { openStore, KEEP_MS } from './store.js';
 import { createWebcams } from './webcam.js';
+import { createPistes } from './pistes.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -287,6 +288,7 @@ function adminInfo() {
     users: users.map((u) => ({ id: u.id, name: u.name, emoji: u.emoji, ...activity[u.id], ws: ws[u.id] || 0, push: (pushSubs[u.id] || []).length, lastPos: (positions[u.id] || []).at(-1)?.ts || null, points: (positions[u.id] || []).length })),
     lockouts: [...fails.entries()].map(([ip, f]) => ({ ip, fails: f.n, until: f.until > now ? f.until : null, last: f.last })).filter((x) => x.until || now - x.last < LOCK_MS),
     globalLockUntil: globalUntil > now ? globalUntil : null,
+    pistes: (({ source, updated, error, lifts, trails }) => ({ source, updated, error, lifts: lifts.length, trails: trails.length }))(pistes.info(parisNow().date)),
     audit: auditLog.slice(-400).reverse()
   };
 }
@@ -462,6 +464,11 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/bulletin') return send(res, 200, bulletin || {});
       if (p === '/api/webcams') return send(res, 200, webcams.info());
+      if (p === '/api/pistes') {
+        const { hour } = parisNow();
+        if (hour >= 7 && hour < 19) await pistes.ensureFresh().catch(() => {});
+        return send(res, 200, pistes.info(parisNow().date));
+      }
       if (p.startsWith('/api/webcam/')) {
         const id = path.basename(p, '.jpg');
         const date = url.searchParams.get('date'), time = url.searchParams.get('time');
@@ -659,6 +666,15 @@ setInterval(() => {
     pushTo(null, { url: '/?tab=webcam', title: '☀️ Bulletin du matin', body: d ? `${d.sky}, ${Math.round(d.tminHaut)}/${Math.round(d.tmaxHaut)}° en haut, ${d.snowfallHaut || 0} cm de fraîche` + (risk ? `, risque ${risk}/5` : '') : 'Ouvre l\'appli' });
   }
 }, 60e3);
+
+// ---------- État des pistes (Lumiplan) : toutes les 10 min de 7 h à 19 h, et à la demande (5 min mini) ----------
+const pistes = createPistes({ cfg: cfg.pistes || {}, log });
+function pistesTick() {
+  const { hour } = parisNow();
+  if (hour >= 7 && hour < 19) pistes.refresh().catch((e) => log('pistes', e.message));
+}
+setTimeout(pistesTick, 5000);
+setInterval(pistesTick, 10 * 60e3);
 
 // ---------- Webcams (Skaping) : Punta Bagna toutes les 10 min, de 6 h à 21 h ----------
 const webcams = createWebcams({ dataDir: DATA, cams: cfg.webcams, log });
