@@ -15,7 +15,7 @@ const hh = (t) => t.replace(':', ' h ');
 
 export function mount(el) { root = el; update(); }
 export function show() { if (Date.now() - lastLoad > 2 * 60e3) load(); }
-setInterval(() => { if (root && !root.hidden) load(); }, 5 * 60e3);
+setInterval(() => { if (root && !root.hidden && document.visibilityState === 'visible') load(); }, 5 * 60e3);
 
 async function load() {
   if (loading) return;

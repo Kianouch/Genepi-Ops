@@ -14,7 +14,7 @@ let root, heroEl = null, info = null, loading = false, lastLoad = 0, timer = nul
 
 export function mount(el) { root = el; update(); }
 export function show() { if (Date.now() - lastLoad > 3 * 60e3) load(); tick(); }
-setInterval(() => { if (root && !root.hidden) load(); }, 5 * 60e3);
+setInterval(() => { if (root && !root.hidden && document.visibilityState === 'visible') load(); }, 5 * 60e3);
 
 async function load() {
   if (loading) return;
@@ -124,7 +124,7 @@ export function update() {
 // Seul le compte à rebours est redessiné : chaque seconde sous l'heure restante, sinon toutes les 15 s.
 function tick() {
   clearTimeout(timer);
-  if (!root || root.hidden || !info) return;
+  if (!root || root.hidden || !info || document.visibilityState === 'hidden') return;
   const fresh = hero();
   heroEl.replaceWith(fresh);
   heroEl = fresh;

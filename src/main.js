@@ -2,7 +2,7 @@ import './log.js';
 import './style.css';
 import { h, sheet, toast, ago } from './ui.js';
 import { session, store, subscribe, connect, refresh, flush, login, req, onEvent, dispatch, pendingCount, nameOf, isNative, serverNow } from './api.js';
-import { setupNotifications, onNotifTab, notifyOp, checkUpdate, scheduleMorning, scheduleLoto, onResume, APP_VERSION, enableWebPush } from './native.js';
+import { setupNotifications, onNotifTab, notifyOp, checkUpdate, scheduleMorning, scheduleLoto, onResume, APP_VERSION, enableWebPush, updateTracking } from './native.js';
 import { log } from './log.js';
 import * as radar from './views/radar.js';
 import * as comptes from './views/comptes.js';
@@ -92,9 +92,13 @@ function start() {
   let lastLoto = null;
   let lastBulletin = null;
   let lastState = null, lastSeq = -1, lastPending = -1;
+  let lastGps = null;
   subscribe(() => {
     for (const t of TABS) dirty.add(t.id);
-    render(current);
+    // Appli en arrière-plan : on ne redessine rien (fait au retour), ça économise la batterie.
+    if (document.visibilityState === 'visible') render(current);
+    const gk = JSON.stringify([store.settings.gps, store.settings.skiHours]);
+    if (gk !== lastGps) { lastGps = gk; updateTracking(); }
     genepi.watchTournees();
     // Les achievements ne bougent qu'avec l'état partagé (pas à chaque position GPS reçue).
     if (store.state !== lastState || store.state.seq !== lastSeq || pendingCount() !== lastPending) {
@@ -106,6 +110,11 @@ function start() {
     if (store.bulletin && store.bulletin.updated !== lastBulletin) { lastBulletin = store.bulletin.updated; scheduleMorning(store.bulletin); }
     const lk = JSON.stringify([store.settings.loto, store.pushOn]);
     if (store.settings.loto && lk !== lastLoto) { lastLoto = lk; scheduleLoto(); }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (dirty.has(current)) render(current);
+    if (current === 'pistes') pistes.show();
   });
   genepi.watchTournees(); // marque les vieilles tournées comme vues
   onEvent(notifyOp);
@@ -124,7 +133,7 @@ function start() {
   checkUpdate();
   setTimeout(iphoneWebOnboarding, 2500);
   onResume(() => { refresh().catch(() => {}); flush(); });
-  setInterval(() => { if (current === 'radar') radar.update(); else dirty.add('radar'); }, 60e3); // rafraîchit les "il y a X min"
+  setInterval(() => { if (current === 'radar' && document.visibilityState === 'visible') radar.update(); else dirty.add('radar'); }, 60e3); // rafraîchit les "il y a X min"
 }
 
 // Sous-titre de la barre du haut : état de la connexion, et qui est connecté.

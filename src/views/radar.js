@@ -7,7 +7,7 @@ import { addDays } from '../../shared/compute.js';
 import { log } from '../log.js';
 import { distM, parisNow } from '../../shared/compute.js';
 import { icon } from '../icons.js';
-import { sharing, shareAllowed, getLastFix, currentPosition, startTracking } from '../native.js';
+import { sharing, shareAllowed, getLastFix, currentPosition, updateTracking } from '../native.js';
 
 let map, layer, plan = null, planEl, planNote, syncEl, root, mapWrap, toggleBtn, mode = 'topo', wanted = LS.get('mapMode', 'plan'), listEl, rdvEl, shareBtn, statsEl;
 let statsDay = 0, statsData = null;
@@ -38,14 +38,14 @@ export function mount(el) {
     statsEl = h('div', { class: 'card' })
   );
   loadStats();
-  setInterval(loadStats, 5 * 60e3);
+  setInterval(() => { if (document.visibilityState === 'visible') loadStats(); }, 5 * 60e3);
   const s = store.settings || {};
   map = L.map(mapEl, { zoomControl: false, attributionControl: true }).setView(s.mapCenter || [45.19, 6.65], 14);
   L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, subdomains: 'abc', attribution: '© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)' }).addTo(map);
   L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png', { maxZoom: 18, attribution: 'Pistes © OpenSnowMap' }).addTo(map);
   layer = L.layerGroup().addTo(map);
   initPlan(planEl);
-  startTracking();
+  updateTracking();
   update();
 }
 
@@ -57,7 +57,7 @@ function renderSync() {
   syncEl.className = 'sync-line ' + (store.online ? (wait ? 'wait' : 'ok') : 'off');
   syncEl.replaceChildren(icon(store.online ? (wait ? 'refresh' : 'check') : 'wifiOff', 16), `Synchro ${last}${wait ? ` · ${wait} en attente` : ' · tout est parti'}`);
 }
-setInterval(renderSync, 15e3);
+setInterval(() => { if (document.visibilityState === 'visible') renderSync(); }, 15e3);
 
 export function show() { setTimeout(() => { map?.invalidateSize(); plan?.map.invalidateSize(); }, 50); loadStats(); }
 

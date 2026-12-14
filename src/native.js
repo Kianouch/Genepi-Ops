@@ -5,7 +5,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { App } from '@capacitor/app';
-import { isNative, store, sendPosition, req, LS, nameOf, nativeActive } from './api.js';
+import { isNative, store, sendPosition, req, LS, nameOf, nativeActive, sleepSocket } from './api.js';
 import { parisNow, distM } from '../shared/compute.js';
 import { log } from './log.js';
 import { h, sheet, toast } from './ui.js';
@@ -20,7 +20,7 @@ const ApkUpdater = registerPlugin('ApkUpdater');
 let lastFix = LS.get('lastFix', null);
 let lastSent = null;
 let watcherId = null;
-export const sharing = { get on() { return LS.get('share', true); }, set on(v) { LS.set('share', v); } };
+export const sharing = { get on() { return LS.get('share', true); }, set on(v) { LS.set('share', v); updateTracking(); } };
 export const getLastFix = () => lastFix;
 
 export function shareAllowed(p, now = Date.now()) {
@@ -46,16 +46,55 @@ async function onFix(p) {
   }
 }
 
-export async function startTracking() {
+// Le GPS ne tourne que s'il sert : partage activé, pendant le séjour, aux heures de ski (+ 15 min de marge).
+// Le reste du temps il est coupé (c'était la grosse conso de batterie : GPS haute précision 24 h/24).
+export function gpsWanted(now = Date.now()) {
+  const s = store.settings || {};
+  if (!sharing.on) return false;
+  const { date, h } = parisNow(now);
+  const g = s.gps;
+  if (g && (date < g.from || date > g.until)) return false;
+  const [h0, h1] = s.skiHours || [8.5, 17.5];
+  return h >= h0 - 0.25 && h <= h1 + 0.25;
+}
+let gpsBusy = false;
+export async function updateTracking() {
+  if (gpsBusy) return;
+  gpsBusy = true;
+  try {
+    const want = gpsWanted();
+    if (want && watcherId === null) await startTracking();
+    else if (!want && watcherId !== null) await stopTracking();
+  } finally { gpsBusy = false; }
+}
+setInterval(() => { updateTracking(); if (document.visibilityState === 'hidden' && !gpsWanted()) sleepSocket(); }, 5 * 60e3);
+let sleepTimer = null;
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(sleepTimer);
+  if (document.visibilityState === 'visible') return updateTracking();
+  sleepTimer = setTimeout(() => { if (document.visibilityState === 'hidden' && !gpsWanted()) sleepSocket(); }, 60e3);
+});
+
+async function stopTracking() {
+  const id = watcherId;
+  watcherId = null;
+  try {
+    if (isNative) await BackgroundGeolocation.removeWatcher({ id });
+    else navigator.geolocation.clearWatch(id);
+    log('info', 'GPS coupé (hors séjour, hors heures de ski ou partage coupé)');
+  } catch (e) { log('warn', 'arrêt GPS', e); }
+}
+
+async function startTracking() {
   if (watcherId !== null) return;
   if (isNative) {
     try {
       watcherId = await BackgroundGeolocation.addWatcher({
         backgroundTitle: 'Génépi Ops : radar actif',
-        backgroundMessage: 'Tes potes te voient sur la carte. Coupe le partage dans l\'appli.',
+        backgroundMessage: 'Tes potes te voient sur la carte. Coupé tout seul après le ski.',
         requestPermissions: true,
         stale: false,
-        distanceFilter: 0
+        distanceFilter: 0 // positions même à l'arrêt : l'alerte « immobile » du serveur en a besoin
       }, (loc, err) => {
         if (err) {
           log('warn', 'GPS', err.code, err.message);
@@ -64,6 +103,7 @@ export async function startTracking() {
         }
         onFix({ lat: loc.latitude, lon: loc.longitude, acc: loc.accuracy, alt: loc.altitude, ts: loc.time || Date.now() });
       });
+      log('info', 'GPS démarré');
     } catch (e) { log('error', 'démarrage GPS', e); }
   } else if ('geolocation' in navigator) {
     watcherId = navigator.geolocation.watchPosition(

@@ -45,6 +45,11 @@ const settings = {
     remind: cfg.lotoRemind || '18:45',
     place: cfg.lotoPlace || 'Celtic'
   }, // seuls eux calibrent les bars
+  // GPS des téléphones : uniquement pendant le séjour (et aux heures de ski), pour épargner la batterie le reste du temps.
+  gps: {
+    from: cfg.gpsFrom || users.map((u) => u.from).filter(Boolean).sort()[0] || cfg.lotoFrom || '2027-01-02',
+    until: cfg.gpsUntil || users.map((u) => u.until).filter(Boolean).sort().at(-1) || '2027-01-12'
+  },
   // Plan des pistes (image hors dépôt, déposée dans data/plan.jpg) et points de départ approximatifs du calage.
   plan: {
     seeds: cfg.planSeeds || [
