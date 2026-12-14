@@ -310,7 +310,7 @@ deploy/         install.sh, mariadb-setup.sh, vhosts Apache/nginx, service syste
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
 
-### 1.5 — 14 décembre 2026 à 12 h 20
+### 1.5 — 14 décembre 2026 à 12 h 10
 - 🔋 **Batterie** : l'appli Android tenait le GPS en haute précision **une fois par seconde, 24 h/24**, même chez soi en décembre. Maintenant :
   - le GPS ne tourne **que pendant le séjour** (`gpsFrom` / `gpsUntil`, par défaut les dates des comptes) **et aux heures de ski** (± 15 min), partage activé ; le reste du temps il est coupé et la notification « radar actif » disparaît. Il se relance tout seul (vérification toutes les 5 min et à chaque ouverture) ;
   - pendant le ski, une mesure toutes les **15 s** au lieu de chaque seconde, livrées par paquets (la puce GPS dort entre deux), sans changer le rythme d'envoi (2 min) ni l'alerte « immobile ». Réglage appliqué au plugin GPS par `scripts/patch-gps.cjs` à chaque `npm install` ;
