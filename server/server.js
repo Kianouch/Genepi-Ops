@@ -10,7 +10,7 @@ import * as webpush from 'web-push';
 import { emptyState, apply, NOTIFY_TYPES } from '../shared/reducer.js';
 import { parisNow, distM, toCSV, skiStats } from '../shared/compute.js';
 import { unlockedMap, allAchievements } from '../shared/achievements.js';
-import { openStore, KEEP_MS } from './store.js';
+import { openStore, KEEP_MS, participantsOf } from './store.js';
 import { createWebcams } from './webcam.js';
 import { createPistes } from './pistes.js';
 
@@ -25,7 +25,7 @@ const DIST = path.join(ROOT, 'dist');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version.replace(/^(\d+\.\d+)\.0$/, '$1'); // 1.0.0 -> 1.0
 fs.mkdirSync(PHOTOS, { recursive: true });
 
-const users = cfg.users; // [{id,name,emoji,from,until}]
+const users = participantsOf(cfg); // participants du séjour courant : [{id,name,emoji,code,from,until}]
 const settings = {
   appart: cfg.appart || { lat: 45.2065, lon: 6.6528, radius: 200 },
   skiHours: cfg.skiHours || [8.5, 17.5],
@@ -37,6 +37,7 @@ const settings = {
   achievementNames: cfg.achievementNames || {}, // renommages perso (id -> nom), hors dépôt
   customAchievements: cfg.customAchievements || [], // achievements perso (règles), hors dépôt
   admins: cfg.admins || [users[0]?.id],
+  sejour: { slug: cfg.sejour?.slug || null, name: cfg.sejour?.name || null }, // séjour courant (pour une future appli multi-séjours)
   // Loto Lose : tous les soirs vers 19 h au Celtic pendant le séjour (rappel à 18 h 45).
   loto: {
     from: cfg.lotoFrom || '2027-01-02',

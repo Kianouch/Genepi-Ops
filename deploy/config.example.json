@@ -2,7 +2,7 @@
   "port": 8787,
   "host": "127.0.0.1",
   "dataDir": "../data",
-  "sejour": { "slug": "valfrejus-2027", "name": "Valfréjus 2027" },
+  "sejour": { "slug": "2027-01-Valfrejus", "name": "Valfréjus janvier 2027", "participants": ["a", "b", "c"] },
   "inviteCode": "CHANGE-MOI",
   "secret": "CHANGE-MOI",
   "githubToken": "",

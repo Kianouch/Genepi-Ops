@@ -75,16 +75,42 @@ export const SCHEMA = [
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
 ];
 
-// Séjour courant : config "sejour" { slug, name }, dates déduites des présences des potes.
+// Évolutions du schéma, numérotées et appliquées une seule fois, dans l'ordre (version gardée dans kv, sejour_id 0).
+// Pour changer la base plus tard : AJOUTER une entrée à la fin, ne jamais modifier une entrée déjà publiée.
+export const MIGRATIONS = [
+  { v: 1, why: 'participants de chaque séjour (les bandes changent d\'un séjour à l\'autre)', sql: ['ALTER TABLE sejours ADD COLUMN IF NOT EXISTS participants LONGTEXT NULL'] }
+];
+
+// Comptes (config "users") et participants : un compte (id, nom, emoji, code) sert d'un séjour à l'autre ; chaque
+// séjour dit qui en est, avec ses dates : "sejour": { "participants": ["kianouch", { "id": "thib", "from": "…", "until": "…" }] }.
+// Sans "participants", tous les comptes sont du séjour (avec les dates from/until des comptes, comme avant).
+export function participantsOf(cfg) {
+  const list = cfg.sejour?.participants;
+  if (!Array.isArray(list) || !list.length) return cfg.users;
+  const out = [];
+  for (const p of list) {
+    const id = typeof p === 'string' ? p : p?.id;
+    const acc = cfg.users.find((u) => u.id === id);
+    if (!acc) throw new Error(`config : participant « ${id} » absent de "users"`);
+    out.push(typeof p === 'string' ? acc : { ...acc, ...(p.from ? { from: p.from } : {}), ...(p.until ? { until: p.until } : {}) });
+  }
+  return out;
+}
+
+// Séjour courant : config "sejour" { slug, name, from, until, participants, renamedFrom }, dates déduites des
+// présences des participants à défaut.
 export function sejourOf(cfg) {
   const s = cfg.sejour || {};
-  const froms = cfg.users.map((u) => u.from).filter(Boolean).sort();
-  const untils = cfg.users.map((u) => u.until).filter(Boolean).sort();
+  const users = participantsOf(cfg);
+  const froms = users.map((u) => u.from).filter(Boolean).sort();
+  const untils = users.map((u) => u.until).filter(Boolean).sort();
   return {
     slug: String(s.slug || 'principal').slice(0, 64),
     name: String(s.name || s.slug || 'Séjour').slice(0, 120),
     start: s.from || froms[0] || null,
-    end: s.until || untils.at(-1) || null
+    end: s.until || untils.at(-1) || null,
+    participants: users.map((u) => ({ id: u.id, from: u.from || null, until: u.until || null })),
+    renamedFrom: [].concat(s.renamedFrom || []).map(String)
   };
 }
 
@@ -97,9 +123,30 @@ export async function connectMaria(db) {
   const { database = 'genepi_ops', ...rest } = db;
   return mariadb.createPool({ database, connectionLimit: 3, acquireTimeout: 10000, bigIntAsNumber: true, insertIdAsNumber: true, ...rest });
 }
-export async function ensureSchema(pool, sej) {
+export async function migrate(pool, log = () => {}) {
   for (const sql of SCHEMA) await pool.query(sql);
-  await pool.query('INSERT INTO sejours (slug, name, start_date, end_date) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), start_date = VALUES(start_date), end_date = VALUES(end_date)', [sej.slug, sej.name, sej.start, sej.end]);
+  const [row] = await pool.query("SELECT v FROM kv WHERE sejour_id = 0 AND k = 'schemaVersion'");
+  let v = row ? Number(JSON.parse(row.v)) : 0;
+  for (const m of MIGRATIONS) {
+    if (m.v <= v) continue;
+    for (const sql of m.sql) await pool.query(sql);
+    v = m.v;
+    await pool.query("INSERT INTO kv (sejour_id, k, v) VALUES (0, 'schemaVersion', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)", [JSON.stringify(v)]);
+    log(`base : migration ${m.v} appliquée (${m.why})`);
+  }
+  return v;
+}
+export async function ensureSchema(pool, sej, log = () => {}) {
+  await migrate(pool, log);
+  // Renommage d'un séjour (config "renamedFrom") : on garde ses données, seul l'identifiant change.
+  const [cur] = await pool.query('SELECT id FROM sejours WHERE slug = ?', [sej.slug]);
+  if (!cur) {
+    for (const old of sej.renamedFrom || []) {
+      const r = await pool.query('UPDATE sejours SET slug = ? WHERE slug = ?', [sej.slug, old]);
+      if (r.affectedRows) { log(`séjour renommé : « ${old} » devient « ${sej.slug} », données gardées`); break; }
+    }
+  }
+  await pool.query('INSERT INTO sejours (slug, name, start_date, end_date, participants) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), start_date = VALUES(start_date), end_date = VALUES(end_date), participants = VALUES(participants)', [sej.slug, sej.name, sej.start, sej.end, JSON.stringify(sej.participants || [])]);
   const [row] = await pool.query('SELECT id FROM sejours WHERE slug = ?', [sej.slug]);
   return row.id;
 }
@@ -110,7 +157,7 @@ async function openMaria(cfg, { log }) {
   const sej = sejourOf(cfg);
   let sid;
   for (let i = 1; ; i++) {
-    try { sid = await ensureSchema(pool, sej); break; }
+    try { sid = await ensureSchema(pool, sej, log); break; }
     catch (e) {
       if (i >= 10) throw new Error('MariaDB injoignable : ' + e.message);
       log('mariadb pas prête, nouvel essai', i, e.code || e.message);

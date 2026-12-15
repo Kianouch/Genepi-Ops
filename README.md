@@ -173,12 +173,31 @@ Relancer le script ne fait rien si la config a déjà un bloc `db`.
 
 | Table | Contenu |
 |---|---|
-| `sejours` | Un séjour : `slug`, nom, dates |
+| `sejours` | Un séjour : `slug`, nom, dates, participants (JSON : id et dates de chacun) |
 | `ops` | Journal de toutes les actions du séjour, dans l'ordre (`seq`) : la référence |
 | `snapshots` | Photo de l'état calculé toutes les 100 actions et à chaque arrêt (les 5 dernières) : au démarrage, on part de la dernière et on rejoue les actions suivantes |
 | `positions` | Tous les points GPS, sans limite de durée (le serveur n'en garde que 48 h en mémoire) |
 | `kv` | Petits états du serveur (achievements vus, stats archivées, rappels envoyés) ; `sejour_id = 0` pour les abonnements push |
 | `audit` | Journal de l'écran Admin |
+
+**Évolutions de la base** : le schéma porte un numéro de version (`kv`, `sejour_id = 0`, clé `schemaVersion`). Au démarrage, le serveur applique dans l'ordre les migrations de `server/store.js` (`MIGRATIONS`) qu'il n'a pas encore faites, et l'écrit dans le journal. Pour changer la base, on ajoute une migration à la fin de la liste, sans jamais modifier une migration déjà publiée. Aucune commande à lancer : `genepi-update` suffit.
+
+**Plusieurs séjours, plusieurs bandes** : les comptes (`users`) servent d'un séjour à l'autre ; chaque séjour dit qui en est. Pour passer au séjour suivant :
+
+```json
+"sejour": {
+  "slug": "2027-03-Valfrejus",
+  "name": "Valfréjus mars 2027",
+  "participants": [
+    { "id": "pote1", "from": "2027-03-13", "until": "2027-03-20" },
+    "pote2"
+  ]
+}
+```
+
+puis `systemctl restart genepi-ops`. Un nouveau `slug` crée un séjour vierge (comptes, tournées, stats à zéro) ; les séjours d'avant restent entiers dans la base, et on y revient en remettant leur `slug`. Seuls les participants peuvent se connecter et apparaissent dans l'appli. Un nouveau pote = un compte de plus dans `users` (avec son `code`) et une ligne dans `participants`. Sans `participants`, tous les comptes sont du séjour (avec leurs dates `from`/`until`), comme avant la 1.8.
+
+**Renommer le séjour en cours** sans perdre ses données : mettre le nouveau `slug` et l'ancien dans `renamedFrom` (ex. `"renamedFrom": "valfrejus-2027"`), puis redémarrer. Le journal affiche « séjour renommé ». On peut laisser `renamedFrom` ensuite, il ne sert plus.
 
 Le serveur travaille en mémoire et écrit dans la base en arrière-plan, dans l'ordre. Si la base ne répond plus, l'appli continue de marcher, les écritures attendent et repartent dès son retour (l'écran Admin affiche les écritures en attente). Un arrêt propre attend que tout soit écrit.
 
@@ -196,7 +215,7 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 |---|---|
 | `port`, `host` | Écoute du serveur (par défaut `127.0.0.1:8787`) |
 | `secret` | Clé de signature des sessions |
-| `users[]` | `id`, `name`, `emoji`, `code` (code perso de connexion), `from` / `until` (jours de présence, inclus) |
+| `users[]` | Les comptes : `id`, `name`, `emoji`, `code` (code perso de connexion), `from` / `until` (jours de présence par défaut, remplaçables séjour par séjour dans `sejour.participants`) |
 | `inviteCode` | Code commun, utilisé seulement pour un pote sans `code` perso |
 | `appart` | `lat`, `lon`, `radius` : zone où le partage de position se coupe et où l'alerte ne se déclenche pas |
 | `skiHours` | Heures de ski, en heures décimales (ex. `[8.5, 17.5]`) |
@@ -215,7 +234,7 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `planImage` | Chemin du plan des pistes (JPEG, par défaut `data/plan.jpg`). Image sous droits : jamais dans le dépôt |
 | `planSeeds` | Points de départ approximatifs du calage du plan (`[{ x, y, lat, lon, label }]`), utilisés tant qu'il y a moins de 3 points calés depuis l'appli |
 | `db` | Connexion MariaDB : `socketPath` (ou `host`/`port`), `user`, `password`, `database`. Absent : stockage dans `data/state.json`. Rempli par `genepi-db-setup` |
-| `sejour` | Séjour courant : `slug` (identifiant stable) et `name`. Changer de `slug` = repartir sur un séjour vierge, l'ancien reste en base |
+| `sejour` | Séjour courant : `slug` (identifiant stable, ex. `2027-01-Valfrejus`), `name`, `participants` (ids des comptes, ou `{ id, from, until }` pour des dates propres à ce séjour), `renamedFrom` (ancien `slug`, pour renommer sans perdre les données), `from`/`until` facultatifs. Changer de `slug` = repartir sur un séjour vierge, l'ancien reste en base. Voir « Plusieurs séjours » plus haut |
 | `pistes` | Onglet Pistes, tout est facultatif : `{ station, bulletinUrl, mapId, liveUrl, periods }`. `periods` remplace les horaires de la station : `[{ from, until, open, close, gondolaUp, gondolaDown }]` (dates AAAA-MM-JJ, heures HH:MM). `mapId` = identifiant de la carte interactive Lumiplay, si on le connaît (sinon le bulletin suffit) |
 | `webcams` | Caméras de l'onglet Webcam (`[{ id, name, alt, page, history }]`, `page` = page Skaping de la caméra). Par défaut : les 4 caméras de Valfréjus, Punta Bagna avec historique |
 | `comptesCsv` | Chemin du tableur des comptes tenu à jour (par défaut `data/comptes.csv`) |
@@ -309,6 +328,14 @@ deploy/         install.sh, mariadb-setup.sh, vhosts Apache/nginx, service syste
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
+
+### 1.8 — 15 décembre 2026 à 13 h 11
+- 🗄️ **Prêt pour plusieurs séjours avec des bandes différentes** (pas encore d'écran pour changer de séjour dans l'appli : ça se fait dans la config).
+  - Les comptes (`users`) servent d'un séjour à l'autre ; chaque séjour liste ses **participants**, avec leurs dates si elles diffèrent (`sejour.participants`). Seuls eux se connectent, apparaissent et comptent dans les comptes et les stats. Les participants sont aussi enregistrés en base avec le séjour.
+  - **Renommer le séjour en cours sans perdre ses données** : `sejour.renamedFrom` (ancien identifiant).
+  - **Migrations numérotées de la base** : le serveur sait faire évoluer le schéma tout seul au démarrage, une fois et dans l'ordre (version dans `kv`). Première migration : la colonne `participants` de `sejours`.
+  - Le séjour courant est envoyé à l'appli (`settings.sejour`), pour un futur choix du séjour.
+  - Sans rien changer à la config, tout marche comme avant.
 
 ### 1.7 — 15 décembre 2026 à 10 h 23
 - 🏠 **Loyer au prorata des nuits** : dans Comptes, une dépense de catégorie **Loyer** (ex-« Logement ») demande l'**arrivée et le départ de chacun** (préremplis avec les dates des comptes), affiche en direct les nuits et la part de chacun, et partage au prorata. Le détail de la dépense, les soldes, les remboursements et l'export CSV en tiennent compte (« Thib (10 nuits) »).
