@@ -1,7 +1,7 @@
 {
   "name": "genepi-ops",
   "private": true,
-  "version": "1.9.0",
+  "version": "1.10.0",
   "type": "module",
   "description": "L'appli de la bande pour le ski : radar, comptes, Génépi, bulletin.",
   "scripts": {

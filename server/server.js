@@ -304,6 +304,13 @@ function dirSize(dir) {
   try { for (const f of fs.readdirSync(dir)) { const st = fs.statSync(path.join(dir, f)); if (st.isFile()) { n += st.size; files++; } } } catch {}
   return { bytes: n, files };
 }
+// Dernière mise à jour automatique (journal écrit par genepi-autoupdate, lisible par tous).
+function lastAutoUpdate() {
+  try {
+    const lines = fs.readFileSync(cfg.autoupdateLog || '/var/log/genepi-autoupdate.log', 'utf8').split('\n').filter((l) => l.startsWith('=== '));
+    return lines.at(-1)?.slice(4) || null;
+  } catch { return null; }
+}
 function adminInfo() {
   const now = Date.now();
   const ws = {};
@@ -315,6 +322,7 @@ function adminInfo() {
     users: users.map((u) => ({ id: u.id, name: u.name, emoji: u.emoji, ...activity[u.id], ws: ws[u.id] || 0, push: (pushSubs[u.id] || []).length, lastPos: (positions[u.id] || []).at(-1)?.ts || null, points: (positions[u.id] || []).length })),
     lockouts: [...fails.entries()].map(([ip, f]) => ({ ip, fails: f.n, until: f.until > now ? f.until : null, last: f.last })).filter((x) => x.until || now - x.last < LOCK_MS),
     globalLockUntil: globalUntil > now ? globalUntil : null,
+    autoupdate: lastAutoUpdate(),
     pistes: (({ source, updated, error, lifts, trails }) => ({ source, updated, error, lifts: lifts.length, trails: trails.length }))(pistes.info(parisNow().date)),
     audit: auditLog.slice(-400).reverse()
   };

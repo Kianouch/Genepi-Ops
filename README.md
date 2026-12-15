@@ -343,6 +343,10 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
 
+### 1.10 — 15 décembre 2026 à 17 h 56
+- 🤖 Première version installée par la **mise à jour automatique** (test du webhook GitHub de la 1.9).
+- Écran admin : ligne « Mise à jour auto » avec le résultat de la dernière (heure, versions avant/après, ou retour arrière).
+
 ### 1.9 — 15 décembre 2026 à 16 h 56
 - 🤖 **Mise à jour automatique du serveur** : à chaque nouvelle version publiée sur GitHub, un **webhook** prévient le serveur (signature HMAC vérifiée avec `webhookSecret`), qui dépose une demande ; une unité systemd en root (`genepi-autoupdate.path`) lance alors `genepi-update`, vérifie que le serveur répond, et **revient tout seul au commit d'avant** sinon. Plus besoin de lancer `genepi-update` à la main, sauf pour les changements de config.
 - Nouvelles commandes : `genepi-autoupdate` (lancée par systemd) et `genepi-webhook-info` (URL et secret à coller dans GitHub). Le secret est créé au premier `genepi-update`.
