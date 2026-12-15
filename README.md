@@ -158,6 +158,18 @@ Variables possibles : `DOMAIN`, `BRANCH`, `DIR`, `PORT`, `CONFIG_SRC`.
 
 **Mise à jour** : `genepi-update`. **Retour arrière** : `genepi-rollback` (version précédente), `genepi-rollback v0.1.23` (version précise), `genepi-rollback --list`. Les données et la config ne bougent pas ; `genepi-update` repasse sur la dernière version. **Logs** : `journalctl -u genepi-ops -f`.
 
+### Mise à jour automatique (webhook GitHub)
+
+À chaque nouvelle version publiée (release `v1.9`, `v2.0`… créée par la CI une fois l'APK construit), GitHub prévient le serveur, qui se met à jour tout seul. Les simples commits sans nouvelle version ne déclenchent rien.
+
+1. Le serveur reçoit `POST /api/hooks/github`, vérifie la **signature HMAC-SHA256** avec `webhookSecret` (config), et ne garde que l'événement « release publiée » (le `ping` de GitHub répond aussi). Signature fausse : refus, noté dans le journal Admin.
+2. Il ne lance rien lui-même (il tourne en `genepi`, pas en root) : il dépose une demande dans `/var/lib/genepi-ops/trigger/update`.
+3. L'unité systemd `genepi-autoupdate.path` (root) voit la demande et lance `genepi-autoupdate` : `genepi-update`, puis vérifie que le serveur répond. **Si la mise à jour échoue ou si le serveur ne repart pas, retour automatique au commit d'avant** (`genepi-rollback`), puis nouvelle vérification. Une seule mise à jour à la fois.
+
+**Mise en place, une fois** : `genepi-update` (installe les unités et crée le secret), puis `genepi-webhook-info` affiche ce qu'il faut coller dans GitHub > Settings > Webhooks > Add webhook (URL, `application/json`, secret, événement « Releases » seulement). GitHub envoie un `ping` : coche verte = c'est branché.
+
+**Suivre** : `journalctl -u genepi-autoupdate -n 50` ou `/var/log/genepi-autoupdate.log`. **Couper** : `systemctl disable --now genepi-autoupdate.path` (ou désactiver le webhook dans GitHub). Les changements de config restent manuels.
+
 ### Base de données (MariaDB)
 
 Sur une machine où MariaDB tourne déjà : `genepi-db-setup` (après un `genepi-update`). Le script `deploy/mariadb-setup.sh` :
@@ -234,6 +246,8 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `planImage` | Chemin du plan des pistes (JPEG, par défaut `data/plan.jpg`). Image sous droits : jamais dans le dépôt |
 | `planSeeds` | Points de départ approximatifs du calage du plan (`[{ x, y, lat, lon, label }]`), utilisés tant qu'il y a moins de 3 points calés depuis l'appli |
 | `db` | Connexion MariaDB : `socketPath` (ou `host`/`port`), `user`, `password`, `database`. Absent : stockage dans `data/state.json`. Rempli par `genepi-db-setup` |
+| `webhookSecret` | Secret partagé avec le webhook GitHub de mise à jour automatique (créé par `genepi-update`, affiché par `genepi-webhook-info`) |
+| `updateTrigger` | Fichier de demande de mise à jour déposé par le webhook (par défaut `/var/lib/genepi-ops/trigger/update`, surveillé par `genepi-autoupdate.path`) |
 | `sejour` | Séjour courant : `slug` (identifiant stable, ex. `2027-01-Valfrejus`), `name`, `participants` (ids des comptes, ou `{ id, from, until }` pour des dates propres à ce séjour), `renamedFrom` (ancien `slug`, pour renommer sans perdre les données), `from`/`until` facultatifs. Changer de `slug` = repartir sur un séjour vierge, l'ancien reste en base. Voir « Plusieurs séjours » plus haut |
 | `pistes` | Onglet Pistes, tout est facultatif : `{ station, bulletinUrl, mapId, liveUrl, periods }`. `periods` remplace les horaires de la station : `[{ from, until, open, close, gondolaUp, gondolaDown }]` (dates AAAA-MM-JJ, heures HH:MM). `mapId` = identifiant de la carte interactive Lumiplay, si on le connaît (sinon le bulletin suffit) |
 | `webcams` | Caméras de l'onglet Webcam (`[{ id, name, alt, page, history }]`, `page` = page Skaping de la caméra). Par défaut : les 4 caméras de Valfréjus, Punta Bagna avec historique |
@@ -319,7 +333,7 @@ shared/         réducteur et calculs communs téléphone/serveur
 server/         serveur Node (server.js, store.js pour le stockage, migrate-to-mariadb.js, gen-config.js)
 public/         icônes, manifeste, service worker
 android/        projet Capacitor Android
-deploy/         install.sh, mariadb-setup.sh, vhosts Apache/nginx, service systemd, config exemple
+deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-autoupdate), vhosts Apache/nginx, service systemd, config exemple
 .github/        workflow de compilation de l'APK
 ```
 
@@ -328,6 +342,11 @@ deploy/         install.sh, mariadb-setup.sh, vhosts Apache/nginx, service syste
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
+
+### 1.9 — 15 décembre 2026 à 16 h 56
+- 🤖 **Mise à jour automatique du serveur** : à chaque nouvelle version publiée sur GitHub, un **webhook** prévient le serveur (signature HMAC vérifiée avec `webhookSecret`), qui dépose une demande ; une unité systemd en root (`genepi-autoupdate.path`) lance alors `genepi-update`, vérifie que le serveur répond, et **revient tout seul au commit d'avant** sinon. Plus besoin de lancer `genepi-update` à la main, sauf pour les changements de config.
+- Nouvelles commandes : `genepi-autoupdate` (lancée par systemd) et `genepi-webhook-info` (URL et secret à coller dans GitHub). Le secret est créé au premier `genepi-update`.
+- Doc et scripts : plus de `sudo` (on est root sur le serveur).
 
 ### 1.8 — 15 décembre 2026 à 13 h 11
 - 🗄️ **Prêt pour plusieurs séjours avec des bandes différentes** (pas encore d'écran pour changer de séjour dans l'appli : ça se fait dans la config).

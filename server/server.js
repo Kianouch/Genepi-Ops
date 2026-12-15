@@ -391,12 +391,60 @@ function loginFailed(ip) {
 }
 setInterval(() => { const now = Date.now(); for (const [ip, f] of fails) if (f.until <= now && now - f.last > LOCK_MS) fails.delete(ip); }, 3600000).unref();
 
+// ---------- Mise à jour automatique : webhook GitHub (événement « Releases ») ----------
+// GitHub signe chaque envoi avec le secret partagé (config "webhookSecret") : HMAC-SHA256 du corps brut.
+// Le serveur (utilisateur genepi) ne lance rien lui-même : il dépose un fichier « demande de mise à jour »,
+// que l'unité systemd genepi-autoupdate.path (root) surveille et qui lance genepi-autoupdate
+// (genepi-update, puis retour arrière tout seul si le serveur ne repart pas).
+const UPDATE_TRIGGER = cfg.updateTrigger || '/var/lib/genepi-ops/trigger/update';
+function rawBody(req, max = 2 << 20) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let n = 0;
+    req.on('data', (c) => { n += c.length; if (n > max) { reject(new Error('trop gros')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+function githubSignatureOk(secret, body, header) {
+  if (!secret || !header || !header.startsWith('sha256=')) return false;
+  const want = Buffer.from('sha256=' + crypto.createHmac('sha256', secret).update(body).digest('hex'));
+  const got = Buffer.from(String(header));
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
+async function githubHook(req, res) {
+  const ip = clientIp(req);
+  if (!cfg.webhookSecret) return send(res, 404, { error: 'webhook non configuré' });
+  let body;
+  try { body = await rawBody(req); } catch { return send(res, 413, { error: 'trop gros' }); }
+  if (!githubSignatureOk(cfg.webhookSecret, body, req.headers['x-hub-signature-256'])) {
+    audit('admin', null, 'webhook GitHub : signature refusée', { ip });
+    return send(res, 401, { error: 'signature invalide' });
+  }
+  const event = req.headers['x-github-event'];
+  let j = {};
+  try { j = JSON.parse(body.toString('utf8')); } catch {}
+  if (event === 'ping') return send(res, 200, { ok: true, pong: true });
+  if (event !== 'release' || !['published', 'released'].includes(j.action)) return send(res, 202, { ok: true, ignored: `${event}/${j.action || ''}` });
+  const tag = String(j.release?.tag_name || '').slice(0, 40);
+  try {
+    fs.mkdirSync(path.dirname(UPDATE_TRIGGER), { recursive: true });
+    fs.writeFileSync(UPDATE_TRIGGER, JSON.stringify({ tag, ts: Date.now() }) + '\n');
+  } catch (e) {
+    log('webhook : impossible de déposer la demande', e.message);
+    return send(res, 500, { error: 'demande non déposée : ' + e.message });
+  }
+  log('webhook GitHub : nouvelle version', tag, '→ mise à jour demandée');
+  audit('admin', null, `webhook GitHub : version ${tag} publiée, mise à jour automatique lancée`, { ip });
+  return send(res, 202, { ok: true, update: tag });
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   try {
     if (req.method === 'OPTIONS') return send(res, 204, '');
     if (p === '/api/version') return send(res, 200, { version: VERSION });
+    if (p === '/api/hooks/github' && req.method === 'POST') return githubHook(req, res);
     if (p === '/api/config') return send(res, 200, { users: users.map(({ id, name, emoji }) => ({ id, name, emoji })), version: VERSION });
     if (p === '/api/login' && req.method === 'POST') {
       const ip = clientIp(req);

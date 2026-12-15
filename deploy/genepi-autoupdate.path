@@ -1,0 +1,11 @@
+# Mise à jour automatique de Génépi Ops : le serveur dépose ce fichier quand GitHub annonce une nouvelle version
+# (webhook « Releases », signature vérifiée), et systemd lance genepi-autoupdate.service (en root).
+[Unit]
+Description=Génépi Ops : surveille les demandes de mise à jour (webhook GitHub)
+
+[Path]
+PathExists=/var/lib/genepi-ops/trigger/update
+Unit=genepi-autoupdate.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+[Unit]
+Description=Génépi Ops : mise à jour automatique (genepi-update, retour arrière si échec)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/genepi-autoupdate
+TimeoutStartSec=30min

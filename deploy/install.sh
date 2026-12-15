@@ -186,6 +186,32 @@ cp "$DIR/deploy/install.sh" /tmp/genepi-install.sh
 REF="$TARGET" exec bash /tmp/genepi-install.sh
 RB
 chmod +x /usr/local/bin/genepi-rollback
+# Mise à jour automatique par webhook GitHub (voir deploy/autoupdate.sh) : le serveur (genepi) dépose une demande
+# dans /var/lib/genepi-ops/trigger, systemd (root) la voit et lance genepi-autoupdate.
+say "Mise à jour automatique (webhook GitHub)"
+install -m 755 "$DIR/deploy/autoupdate.sh" /usr/local/bin/genepi-autoupdate
+install -d -o "$APP_USER" -g "$APP_USER" -m 700 /var/lib/genepi-ops/trigger
+cp "$DIR/deploy/genepi-autoupdate.path" "$DIR/deploy/genepi-autoupdate.service" /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable -q genepi-autoupdate.path
+systemctl start genepi-autoupdate.path
+if ! grep -q '"webhookSecret"' "$CONF"; then
+  WH=$(openssl rand -hex 32)
+  as_app node -e 'const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f));c.webhookSecret=process.argv[2];fs.writeFileSync(f,JSON.stringify(c,null,2))' "$CONF" "$WH"
+  systemctl restart genepi-ops
+  for _ in $(seq 1 20); do curl -fs "http://127.0.0.1:$PORT/api/version" >/dev/null && break; sleep 0.5; done
+  echo "Secret du webhook créé : voir genepi-webhook-info"
+fi
+cat > /usr/local/bin/genepi-webhook-info <<WHI
+#!/usr/bin/env bash
+# Ce qu'il faut coller dans GitHub > Settings > Webhooks > Add webhook.
+echo "Payload URL  : https://$DOMAIN/api/hooks/github"
+echo "Content type : application/json"
+echo "Secret       : \$(node -p 'require(process.argv[1]).webhookSecret || "(aucun : relance genepi-update)"' "$CONF")"
+echo "Événements   : Let me select individual events > Releases (décocher Pushes)"
+WHI
+chmod 700 /usr/local/bin/genepi-webhook-info
+
 # Passage du stockage sur MariaDB (une seule fois) : voir deploy/mariadb-setup.sh.
 cat > /usr/local/bin/genepi-db-setup <<DBS
 #!/usr/bin/env bash
