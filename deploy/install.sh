@@ -2,7 +2,7 @@
 # Génépi Ops : installation / mise à jour tout-en-un (Debian/Ubuntu, natif, sans Docker).
 #
 #   curl -fsSL https://raw.githubusercontent.com/Kianouch/Genepi-Ops/main/deploy/install.sh -o genepi.sh
-#   sudo bash genepi.sh
+#   bash genepi.sh   (en root)
 #
 # Relançable sans risque : met à jour le code, garde la config et les données.
 # Aucun secret ici : la config (server/config.json) vit seulement sur le serveur.
@@ -201,4 +201,4 @@ fi
 
 say "C'est prêt. Code d'invitation : $(grep -o '"inviteCode": *"[^"]*"' "$CONF" | cut -d'"' -f4)"
 echo "Web app (iPhone) : https://$DOMAIN  →  Safari > Partager > Sur l'écran d'accueil"
-echo "Logs serveur : journalctl -u genepi-ops -f   ·   Mise à jour : sudo genepi-update   ·   Retour arrière : sudo genepi-rollback   ·   Base MariaDB : sudo genepi-db-setup"
+echo "Logs serveur : journalctl -u genepi-ops -f   ·   Mise à jour : genepi-update   ·   Retour arrière : genepi-rollback   ·   Base MariaDB : sudo genepi-db-setup"

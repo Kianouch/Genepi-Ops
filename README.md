@@ -137,7 +137,7 @@ Sur une Debian/Ubuntu avec un accès root :
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Kianouch/Genepi-Ops/main/deploy/install.sh -o genepi.sh
-sudo bash genepi.sh
+bash genepi.sh
 ```
 
 Le script `deploy/install.sh` (relançable sans risque) :
@@ -156,11 +156,11 @@ Le script `deploy/install.sh` (relançable sans risque) :
 
 Variables possibles : `DOMAIN`, `BRANCH`, `DIR`, `PORT`, `CONFIG_SRC`.
 
-**Mise à jour** : `sudo genepi-update`. **Retour arrière** : `sudo genepi-rollback` (version précédente), `sudo genepi-rollback v0.1.23` (version précise), `sudo genepi-rollback --list`. Les données et la config ne bougent pas ; `genepi-update` repasse sur la dernière version. **Logs** : `journalctl -u genepi-ops -f`.
+**Mise à jour** : `genepi-update`. **Retour arrière** : `genepi-rollback` (version précédente), `genepi-rollback v0.1.23` (version précise), `genepi-rollback --list`. Les données et la config ne bougent pas ; `genepi-update` repasse sur la dernière version. **Logs** : `journalctl -u genepi-ops -f`.
 
 ### Base de données (MariaDB)
 
-Sur une machine où MariaDB tourne déjà : `sudo genepi-db-setup` (après un `genepi-update`). Le script `deploy/mariadb-setup.sh` :
+Sur une machine où MariaDB tourne déjà : `genepi-db-setup` (après un `genepi-update`). Le script `deploy/mariadb-setup.sh` :
 
 1. se connecte en root (socket, ou demande le mot de passe root de MariaDB) ;
 2. crée la base `genepi_ops` et l'utilisateur `'genepi_ops'@'localhost'` avec un mot de passe aléatoire et des droits **sur cette base seulement** : les autres bases et utilisateurs ne sont pas touchés ;

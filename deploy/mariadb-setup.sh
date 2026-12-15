@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Génépi Ops : passage du stockage sur MariaDB (déjà installée sur la machine).
 #
-#   sudo genepi-db-setup
+#   genepi-db-setup   (en root)
 #
 # Ce que fait le script, et rien d'autre :
 #   - crée la base `genepi_ops` et l'utilisateur 'genepi_ops'@'localhost' (mot de passe aléatoire),
@@ -98,5 +98,5 @@ curl -fs "http://127.0.0.1:$PORT/api/version" >/dev/null || { journalctl -u gene
 journalctl -u genepi-ops -n 20 --no-pager | grep -o 'stockage : .*' | tail -1
 say "C'est fait : Génépi Ops tourne sur MariaDB 🎉"
 echo "Le fichier $DATA/state.json n'est plus utilisé (gardé tel quel, avec sa copie datée)."
-echo "Revenir au fichier : sudo cp $CONF.avant-mariadb-$STAMP $CONF && sudo systemctl restart genepi-ops"
+echo "Revenir au fichier : cp $CONF.avant-mariadb-$STAMP $CONF && systemctl restart genepi-ops"
 echo "(les changements faits depuis la bascule ne seraient alors pas dans le fichier)"
