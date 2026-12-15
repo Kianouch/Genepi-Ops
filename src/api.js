@@ -155,6 +155,8 @@ export function connect() {
       changed();
     } else if (m.type === 'pos') {
       store.positions[m.user] = m.p; changed();
+    } else if (m.type === 'positions.reset') {
+      store.positions = {}; changed();
     } else if (m.type === 'bulletin') {
       store.bulletin = m.bulletin; changed();
     } else if (m.type === 'time') {

@@ -78,6 +78,7 @@ let auditLog = [];
     state = Object.assign(emptyState(), saved.snapshot);
     for (const { seq, op } of saved.replay) { apply(state, op); state.seq = seq; } // actions depuis la dernière photo
     positions = saved.positions;
+    if (saved.meta?.resetAt) for (const u in positions) positions[u] = positions[u].filter((x) => x.ts > saved.meta.resetAt);
     pushSubs = saved.pushSubs || {};
     meta = Object.assign(meta, saved.meta);
     recent = saved.recent;
@@ -180,6 +181,25 @@ function commit(op, fromUser) {
   return true;
 }
 
+// ---------- Remise à zéro (admin, avant le vrai départ) ----------
+// Une op « admin.reset » vide la partie partagée (rejouable, propagée à tous les téléphones) ; le serveur oublie en
+// plus les positions et les stats de ski d'avant (resetAt filtre aussi les positions relues en base au démarrage).
+function resetData(parts, by) {
+  const ts = Date.now();
+  commit({ opId: `reset-${ts}`, type: 'admin.reset', data: { parts, by, ts } }, by);
+  if (parts.includes('ski')) {
+    positions = {};
+    meta.statsArchive = {};
+    meta.alerted = {};
+    broadcast({ type: 'positions.reset' });
+  }
+  if (parts.includes('moments')) meta.lotoSent = null;
+  if (parts.includes('ski')) meta.resetAt = ts;
+  meta.ach = achNow(); // pas de rafale de notifs : les achievements repartent de zéro sans bruit
+  saveNow({ force: true });
+  audit('admin', by, `remise à zéro : ${parts.join(', ')}`);
+}
+
 // ---------- Achievements : push web (iPhone) à chaque déblocage ----------
 const achNow = () => Object.fromEntries(Object.entries(unlockedMap(state, users, settings.customAchievements)).map(([u, set]) => [u, [...set]]));
 if (!meta.ach) { meta.ach = achNow(); save(); }
@@ -239,6 +259,7 @@ function opSummary(op) {
   switch (op.type) {
     case 'expense.add': return `dépense ${eur(d.amount)} « ${d.label || d.cat} » payée par ${nameOf(d.payer)}`;
     case 'expense.del': return 'dépense supprimée';
+    case 'admin.reset': return `remise à zéro (${(d.parts || []).join(', ')})`;
     case 'tournee.start': return `tournée ${d.kind || 'genepi'}${d.venue ? ' au ' + d.venue : ''} lancée`;
     case 'tournee.update': return `tournée modifiée${d.payer ? ' (payeur ' + nameOf(d.payer) + ')' : ''}${d.price != null ? ' prix ' + eur(d.price) : ''}`;
     case 'tournee.photo': return 'photo de tournée';
@@ -413,6 +434,13 @@ const server = http.createServer(async (req, res) => {
           audit('admin', me, 'blocages de connexion levés');
           return send(res, 200, { ok: true });
         }
+        if (p === '/api/admin/reset' && req.method === 'POST') {
+          const { parts = [] } = await json(req);
+          const ok = parts.filter((x) => ['ski', 'genepi', 'comptes', 'moments'].includes(x));
+          if (!ok.length) return send(res, 400, { error: 'rien à remettre à zéro' });
+          resetData(ok, me);
+          return send(res, 200, { ok: true, parts: ok });
+        }
         return send(res, 404, { error: 'inconnu' });
       }
 
@@ -422,7 +450,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/ops' && req.method === 'POST') {
         const { ops = [] } = await json(req);
         for (const op of ops) {
-          if (op.type === 'alert.add') continue; // réservé au serveur
+          if (op.type === 'alert.add' || op.type === 'admin.reset') continue; // réservés au serveur
           if ((op.type === 'venue.set' || op.type.startsWith('plan.')) && !settings.admins.includes(me)) { log('calibrage refusé', me); audit('admin', me, 'calibrage de bar refusé'); continue; }
           commit(op, me);
         }

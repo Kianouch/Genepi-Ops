@@ -39,11 +39,26 @@ export function balances(state, users) {
     const who = (r.for || []).filter((id) => bal[id]);
     if (!who.length || !bal[r.payer]) continue;
     bal[r.payer].paid += r.amount;
-    const part = r.amount / who.length;
-    for (const id of who) bal[id].share += part;
+    for (const id of who) bal[id].share += shareOf(r, id);
   }
   for (const id in bal) bal[id].net = round2(bal[id].paid - bal[id].share);
   return bal;
+}
+
+// Part d'une personne dans une ligne : au prorata des nuits si la dépense en porte (loyer), sinon à parts égales.
+export function shareOf(r, id) {
+  const who = r.for || [];
+  if (!who.includes(id)) return 0;
+  if (r.nights) {
+    const total = who.reduce((s, u) => s + (r.nights[u] || 0), 0);
+    if (total > 0) return (r.amount * (r.nights[id] || 0)) / total;
+  }
+  return r.amount / who.length;
+}
+// Nuits entre l'arrivée et le départ (dates AAAA-MM-JJ).
+export function nightsBetween(from, until) {
+  if (!from || !until) return 0;
+  return Math.max(0, Math.round((Date.parse(until + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400000));
 }
 
 // Qui rembourse qui (algorithme glouton, au centime).
@@ -120,7 +135,7 @@ export function toCSV(state, users) {
   const name = (id) => users.find((u) => u.id === id)?.name || id;
   const lines = [['Date', 'Libellé', 'Catégorie', 'Montant', 'Payé par', 'Pour'].join(';')];
   for (const r of ledger(state)) {
-    lines.push([r.date, (r.label || '').replace(/;/g, ','), r.cat, r.amount.toFixed(2).replace('.', ','), name(r.payer), (r.for || []).map(name).join(' + ')].join(';'));
+    lines.push([r.date, (r.label || '').replace(/;/g, ','), r.cat, r.amount.toFixed(2).replace('.', ','), name(r.payer), (r.for || []).map((id) => (r.nights ? `${name(id)} (${r.nights[id] || 0} nuit${r.nights[id] > 1 ? 's' : ''})` : name(id))).join(' + ')].join(';'));
   }
   lines.push('');
   const bal = balances(state, users);

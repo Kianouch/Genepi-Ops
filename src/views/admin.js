@@ -47,6 +47,8 @@ export function openAdmin() {
       d.lockouts.length ? null : h('p', { class: 'muted' }, 'Aucun essai suspect en cours.'),
       ...d.lockouts.map((l) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('b', {}, l.ip), h('small', {}, l.until ? `bloquée jusqu'à ${when(l.until)}` : `${l.fails} code(s) faux, dernier ${ago(l.last)}`)))),
       d.lockouts.length || d.globalLockUntil ? h('button', { class: 'btn small', onclick: async () => { await req('/api/admin/unlock', { method: 'POST', body: {} }); toast('Blocages levés'); load(); } }, '🔓 Lever les blocages') : null,
+      h('h3', {}, 'Avant le départ'),
+      h('button', { class: 'btn danger', onclick: () => openReset(load) }, '🧹 Remettre à zéro les données de test'),
       h('h3', {}, 'Journal'),
       h('div', { class: 'chips' }, ...KINDS.map(([k, l]) => h('button', { class: 'chip' + (kind === k ? ' on' : ''), onclick: () => { kind = k; render(); } }, l))),
       h('div', { class: 'chips' }, ...[['all', 'Tous'], ...d.users.map((u) => [u.id, u.emoji + ' ' + u.name])].map(([k, l]) => h('button', { class: 'chip' + (who === k ? ' on' : ''), onclick: () => { who = k; render(); } }, l))),
@@ -57,4 +59,30 @@ export function openAdmin() {
   }
   sheet('🛠️ Admin', body);
   load();
+}
+
+// Remise à zéro avant le vrai séjour : on choisit quoi vider, puis on confirme en touchant deux fois.
+const RESET_PARTS = [
+  ['ski', 'Stats de ski et positions', 'Classements, distances, vitesses, traces du radar'],
+  ['genepi', 'Génépi', 'Toutes les tournées (et donc leurs lignes dans les comptes)'],
+  ['comptes', 'Comptes', 'Toutes les dépenses, sauf celles de départ de la config (les 50 € de Génépi)'],
+  ['moments', 'Moments, RDV, SOS, alertes, Loto, risque avalanche', '']
+];
+function openReset(after) {
+  sheet('🧹 Remise à zéro', (close) => {
+    const boxes = RESET_PARTS.map(([id]) => h('input', { type: 'checkbox', checked: true, 'data-id': id }));
+    let armed = false;
+    const go = h('button', { class: 'btn danger big', onclick: async () => {
+      const parts = boxes.filter((b) => b.checked).map((b) => b.dataset.id);
+      if (!parts.length) return toast('Coche au moins une case');
+      if (!armed) { armed = true; go.textContent = '⚠️ Sûr ? Touche encore pour tout effacer'; setTimeout(() => { armed = false; go.textContent = 'Remettre à zéro'; }, 5000); return; }
+      try { await req('/api/admin/reset', { method: 'POST', body: { parts } }); toast('Remis à zéro, bon séjour 🎿'); close(); after?.(); }
+      catch (e) { toast('❌ ' + e.message); }
+    } }, 'Remettre à zéro');
+    return h('div', {},
+      h('p', {}, 'À faire le jour du départ, une fois les tests finis. Ça vaut pour les 3 téléphones et ça ne se défait pas.'),
+      ...RESET_PARTS.map(([id, t, sub], i) => h('label', { class: 'reset-opt' }, boxes[i], h('div', {}, h('b', {}, t), sub ? h('small', { style: { display: 'block' } }, sub) : null))),
+      h('p', { class: 'muted' }, 'Restent : les comptes et codes, le calage du plan et des bars, les achievements perso (ils repartent de zéro avec les données).'),
+      go);
+  });
 }

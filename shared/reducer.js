@@ -8,7 +8,7 @@ export const CATS = [
   { id: 'courses', label: 'Courses', emoji: '🛒' },
   { id: 'essence', label: 'Essence / péage', emoji: '⛽' },
   { id: 'forfait', label: 'Forfait', emoji: '🎿' },
-  { id: 'logement', label: 'Logement', emoji: '🏠' },
+  { id: 'logement', label: 'Loyer', emoji: '🏠' },
   { id: 'autre', label: 'Autre', emoji: '🧾' }
 ];
 
@@ -129,6 +129,16 @@ export function apply(state, op) {
     case 'risk.set':
       state.risk[d.date] = { value: d.value, by: d.by };
       break;
+    // Remise à zéro avant le vrai séjour (admin, via le serveur). Les dépenses « seed-… » (config) sont gardées,
+    // comme le calage du plan et des bars.
+    case 'admin.reset': {
+      const parts = new Set(d.parts || []);
+      if (parts.has('genepi')) state.tournees = [];
+      if (parts.has('comptes')) state.expenses = state.expenses.filter((e) => String(e.id).startsWith('seed-'));
+      if (parts.has('moments')) Object.assign(state, { moments: [], rdvs: [], sos: [], alerts: [], loto: {}, risk: {} });
+      state.resetAt = d.ts;
+      break;
+    }
     default:
       return false;
   }
