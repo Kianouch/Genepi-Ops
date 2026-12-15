@@ -25,7 +25,7 @@ CONF="$DIR/server/config.json"
 say() { printf '\n\033[1;32m🥃 %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m⚠️  %s\033[0m\n' "$*"; }
 die() { printf '\n\033[1;31m✖ %s\033[0m\n' "$*" >&2; exit 1; }
-[ "$(id -u)" -eq 0 ] || die "Lance-moi avec sudo."
+[ "$(id -u)" -eq 0 ] || die "Lance-moi en root."
 [ -f "$CONF" ] || die "Pas de $CONF : installe d'abord Génépi Ops."
 [[ "$DB_NAME" =~ ^[a-z0-9_]+$ && "$DB_USER" =~ ^[a-z0-9_]+$ ]] || die "DB_NAME / DB_USER : lettres minuscules, chiffres et _ seulement."
 

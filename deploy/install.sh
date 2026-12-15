@@ -23,7 +23,7 @@ DEV_BRANCH="claude/project-thread-hti3bq"
 say() { printf '\n\033[1;32m🥃 %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m⚠️  %s\033[0m\n' "$*"; }
 die() { printf '\n\033[1;31m✖ %s\033[0m\n' "$*" >&2; exit 1; }
-[ "$(id -u)" -eq 0 ] || die "Lance-moi avec sudo."
+[ "$(id -u)" -eq 0 ] || die "Lance-moi en root."
 command -v apt-get >/dev/null || die "Ce script attend Debian/Ubuntu (apt-get)."
 export DEBIAN_FRONTEND=noninteractive
 as_app() { sudo -u "$APP_USER" HOME="$DIR" "$@"; }
@@ -169,7 +169,7 @@ cat > /usr/local/bin/genepi-rollback <<'RB'
 # Pour revenir à la dernière version : genepi-update
 set -euo pipefail
 DIR="${DIR:-/opt/genepi-ops}"
-[ "$(id -u)" -eq 0 ] || { echo "Lance-moi avec sudo." >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || { echo "Lance-moi en root." >&2; exit 1; }
 sudo -u "${APP_USER:-genepi}" HOME="$DIR" git -C "$DIR" fetch -q --tags --force origin || true
 if [ "${1:-}" = "--list" ]; then
   echo "Actuelle : $(git -C "$DIR" describe --tags --always 2>/dev/null)"
@@ -201,4 +201,4 @@ fi
 
 say "C'est prêt. Code d'invitation : $(grep -o '"inviteCode": *"[^"]*"' "$CONF" | cut -d'"' -f4)"
 echo "Web app (iPhone) : https://$DOMAIN  →  Safari > Partager > Sur l'écran d'accueil"
-echo "Logs serveur : journalctl -u genepi-ops -f   ·   Mise à jour : genepi-update   ·   Retour arrière : genepi-rollback   ·   Base MariaDB : sudo genepi-db-setup"
+echo "Logs serveur : journalctl -u genepi-ops -f   ·   Mise à jour : genepi-update   ·   Retour arrière : genepi-rollback   ·   Base MariaDB : genepi-db-setup"
