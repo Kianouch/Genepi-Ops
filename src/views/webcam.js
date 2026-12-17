@@ -52,7 +52,10 @@ export function update() {
   if (shot) {
     const path = latest ? `/api/webcam/${cam.id}.jpg?v=${shot.date}_${shot.time}` : `/api/webcam/${cam.id}.jpg?date=${shot.date}&time=${encodeURIComponent(shot.time)}`;
     authedUrl(path).then((u) => { img.src = u; }, () => frame.classList.add('broken'));
-  } else frame.classList.add('broken');
+  } else {
+    // Pas encore de photo connue : on la demande quand même, le serveur va la chercher à ce moment-là.
+    authedUrl(`/api/webcam/${cam.id}.jpg?v=${Date.now()}`).then((u) => { img.src = u; lastLoad = 0; }, () => frame.classList.add('broken'));
+  }
 
   const camChips = chips(info.cams.map((c) => ({ id: c.id, label: c.name })), cam.id, { onChange: (v) => { camId = v; LS.set('webcam', v); pos = null; update(); } });
   const slider = hist.length > 1 ? h('input', { type: 'range', class: 'webcam-range', min: 0, max: hist.length - 1, value: pos,

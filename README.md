@@ -383,6 +383,9 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
 
+### 1.12 — 18 décembre 2026 à 0 h 29
+- 📷 **Webcams réparées** : seule Punta Bagna avait une image. Les autres caméras Skaping (Plateau d'Arrondaz, Petit Vallon, départ télécabine) publient leurs photos sans dossier `large/` dans l'adresse, que le serveur ne reconnaissait pas (« photo introuvable »). C'est corrigé, et le serveur récupère maintenant **toutes les caméras toutes les 10 min** (la photo n'est téléchargée que si elle a changé). L'appli demande aussi la photo d'une caméra jamais vue au lieu d'afficher un cadre vide.
+
 ### 1.11 + montre 0.1 alpha — 17 décembre 2026 à 23 h 30
 - ⌚ **Première version de l'appli montre** (Wear OS, Galaxy Watch), dans `wear/` : tournée en deux taps avec compte à rebours qui vibre, messages rapides à la bande, boussole vers chaque pote (distance, altitude, âge de la position), écran du jour (dernière montée télécabine, météo, risque), SOS par appui long, tuile et raccourci « Tournée ! » pour le bouton Action. Publiée à part, en préversion `montre-v0.1`.
 - 💬 **Messages rapides** (nouvelle op `msg.add`) : notif sur les téléphones (locale sur Android, push web sur iPhone), gardés côté serveur (50 derniers).

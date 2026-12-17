@@ -14,13 +14,14 @@ const KEEP_DAYS = 2; // aujourd'hui + hier
 const UA = 'Mozilla/5.0 (compatible; GenepiOps/1.0)';
 
 // Adresse de la dernière photo, lue dans la page de la caméra (balise og:image) :
-// …/valfrejus_puntabagna/2026/12/14/large/08-00.jpg
+// …/valfrejus_puntabagna/2026/12/14/large/08-00.jpg (Punta Bagna) ou …/valfrejus/arrondaz/2026/12/17/19-56.jpg
+// (les autres caméras : pas de dossier « large »).
 export function latestImageUrl(html) {
   const og = /<meta[^>]+(?:property|name)=["'](?:og|twitter):image["'][^>]*content=["']([^"']+)["']/i.exec(html)
     || /<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og|twitter):image["']/i.exec(html);
-  const url = og?.[1] || /https:\/\/[^"'\s]+\/large\/\d{2}-\d{2}\.jpg/.exec(html)?.[0];
+  const url = og?.[1] || /https:\/\/[^"'\s]+\/\d{4}\/\d{2}\/\d{2}\/(?:large\/)?\d{2}-\d{2}\.jpg/.exec(html)?.[0];
   if (!url) return null;
-  const m = /\/(\d{4})\/(\d{2})\/(\d{2})\/large\/(\d{2})-(\d{2})\.jpg/.exec(url);
+  const m = /\/(\d{4})\/(\d{2})\/(\d{2})\/(?:large\/)?(\d{2})-(\d{2})\.jpg/.exec(url);
   return { url, date: m ? `${m[1]}-${m[2]}-${m[3]}` : null, time: m ? `${m[4]}:${m[5]}` : null };
 }
 
@@ -81,10 +82,11 @@ export function createWebcams({ dataDir, cams = DEFAULT_CAMS, log, fetchImpl = f
 
   return {
     cams,
-    // Punta Bagna toutes les 10 min ; les autres seulement quand quelqu'un les regarde (au plus toutes les 10 min).
+    // Toutes les caméras toutes les 10 min (la photo n'est téléchargée que si elle a changé) : une caméra a toujours
+    // une photo à montrer, même si personne ne l'a ouverte avant.
     async tick() {
       const main = cams.find((c) => c.history) || cams[0];
-      await refresh(main);
+      await Promise.all(cams.map((c) => refresh(c)));
       prune(main.id);
     },
     async ensureFresh(id) {
