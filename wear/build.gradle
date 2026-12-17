@@ -1,0 +1,10 @@
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        // Même version que l'appli téléphone (android/build.gradle).
+        classpath 'com.android.tools.build:gradle:9.4.1'
+    }
+}

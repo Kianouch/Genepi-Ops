@@ -12,3 +12,7 @@ android/build/
 android/app/build/
 android/local.properties
 .DS_Store
+wear/.gradle/
+wear/build/
+wear/app/build/
+wear/local.properties

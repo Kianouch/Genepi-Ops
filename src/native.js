@@ -179,6 +179,7 @@ export function notifyOp(op) {
     case 'sos.add': return notify(`🆘 SOS ${nameOf(d.user)}`, 'Ouvre le radar pour voir sa position', { urgent: true });
     case 'alert.add': return notify(`⚠️ ${nameOf(d.user)} ne bouge plus`, 'Immobile depuis 20 min. Chute ou pause bar ?', { urgent: true });
     case 'loto.set': return notify('🎱 Loto Lose : le podium des losers', (d.podium || []).map((u, i) => `${['🥇', '🥈', '🥉'][i]} ${nameOf(u)}`).join('  '));
+    case 'msg.add': return notify(`💬 ${nameOf(d.by)}`, d.text || '');
     case 'tournee.start': return; // géré par l'écran de tournée
   }
 }

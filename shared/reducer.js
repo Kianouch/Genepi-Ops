@@ -33,7 +33,8 @@ export function emptyState() {
     risk: {},
     loto: {}, // date -> { podium: [1er loser, 2e, 3e], note, by, ts } : Loto Lose du soir au Celtic
     planPoints: {}, // id -> { x, y, lat, lon, label, by, ts } : calage du plan des pistes
-    venues: {} // nom du bar -> { lat, lon, by, ts } (calibré depuis l'appli)
+    venues: {}, // nom du bar -> { lat, lon, by, ts } (calibré depuis l'appli)
+    msgs: [] // messages rapides (montre) : { id, by, text, ts }, 50 derniers
   };
 }
 
@@ -126,6 +127,11 @@ export function apply(state, op) {
     case 'venue.set':
       (state.venues ||= {})[d.name] = { lat: d.lat, lon: d.lon, by: d.by, ts: d.ts };
       break;
+    case 'msg.add': {
+      const list = (state.msgs ||= []);
+      if (!byId(list, d.id)) { list.push({ id: d.id, by: d.by, text: String(d.text || '').slice(0, 80), ts: d.ts }); if (list.length > 50) list.splice(0, list.length - 50); }
+      break;
+    }
     case 'risk.set':
       state.risk[d.date] = { value: d.value, by: d.by };
       break;
@@ -146,4 +152,4 @@ export function apply(state, op) {
 }
 
 // Ops qui méritent une notification aux autres.
-export const NOTIFY_TYPES = new Set(['rdv.add', 'sos.add', 'alert.add', 'tournee.start', 'loto.set']);
+export const NOTIFY_TYPES = new Set(['rdv.add', 'sos.add', 'alert.add', 'tournee.start', 'loto.set', 'msg.add']);

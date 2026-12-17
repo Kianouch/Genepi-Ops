@@ -9,6 +9,7 @@
 [![Build](https://img.shields.io/github/actions/workflow/status/Kianouch/Genepi-Ops/android.yml?label=build&logo=githubactions&logoColor=white)](../../actions)
 ![Android](https://img.shields.io/badge/Android-natif-3DDC84?logo=android&logoColor=white)
 ![iPhone](https://img.shields.io/badge/iPhone-web%20app-000?logo=apple&logoColor=white)
+![Wear OS](https://img.shields.io/badge/Montre-Wear%20OS%20alpha-4285F4?logo=wearos&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-0%25-red)
 ![Génépi](https://img.shields.io/badge/G%C3%A9n%C3%A9pi-obligatoire-c0ca33)
 
@@ -29,6 +30,7 @@
 
 - **Android** : vraie appli (Capacitor), APK compilé et signé par GitHub Actions, publié dans les [Releases](../../releases).
 - **iPhone** : la même interface en web app, installée depuis Safari sur l'écran d'accueil.
+- **Montre** : appli Wear OS (Galaxy Watch) en alpha, dans `wear/` : tournée, messages rapides, boussole vers les potes, le jour, SOS.
 - **Serveur** : Node.js en natif (sans Docker), derrière Apache ou nginx et Cloudflare.
 
 > Dépôt public : aucune clé, aucun code d'accès, aucun prénom ni donnée perso ici. Tout ça vit dans `server/config.json`, sur le serveur uniquement.
@@ -78,6 +80,22 @@ Toujours visible : bouton **SOS** en haut, bandeaux rouges/jaunes pour un SOS ou
 | Notifications | Natives (RDV, SOS, alerte, 8 h) | Push web, si l'appli est sur l'écran d'accueil |
 | Photo de tournée | Oui | Oui, appli ouverte et caméra autorisée |
 
+### ⌚ Montre (Wear OS, alpha)
+
+Appli autonome pour Galaxy Watch (Wear OS 3 et plus) : elle parle directement au serveur (Wi-Fi, LTE, ou internet du téléphone en Bluetooth). Les notifications (RDV, SOS, tournées, messages) arrivent déjà sur la montre par le téléphone, comme toutes les notifs Android.
+
+| Écran | Ce qu'il fait |
+|---|---|
+| 🥃 **Tournée !** | Génépi, Fart ou Bière en deux taps. C'est toi qui paies, pour tous les présents du jour. Les téléphones lancent le compte à rebours et la photo comme d'habitude ; la montre fait son propre compte à rebours en vibrant, puis **SANTÉ !** |
+| 💬 **Messages rapides** | « 🚡 Au télésiège », « 🥃 Pause génépi », « ⬇️ On se retrouve en bas », « ⏳ Attendez-moi ! »… envoyés à la bande (notif sur leurs téléphones), et les derniers reçus. |
+| 🧭 **Potes** | Une **flèche de boussole** par pote, avec la distance, l'écart d'altitude (↑ / ↓) et l'âge de sa position. Position de la montre par son GPS, ou celle du téléphone en attendant. |
+| ☀️ **Le jour** | Compte à rebours avant la **dernière montée de la télécabine** (vert / orange / rouge), remontées ouvertes, météo en haut et en bas, neige fraîche, isotherme, risque d'avalanche, RDV. |
+| 🆘 **SOS** | Appui long : SOS à toute la bande avec la position. Un SOS ou une alerte d'immobilité d'un pote s'affiche en bandeau ; on le touche et la boussole pointe vers lui, avec un bouton « Vu, j'arrive ». |
+| **Tuile** | Glisser depuis le cadran : Tournée, Messages, Potes, et le prochain RDV. |
+| **Raccourci « Tournée ! »** | Une deuxième icône qui ouvre directement la tournée, à mettre sur le **bouton Action** de la Galaxy Watch Ultra. |
+
+Hors réseau, les envois (tournée, message, SOS) attendent sur la montre et partent dès que ça capte.
+
 ---
 
 ## Installer l'appli
@@ -108,6 +126,24 @@ L'appli native (Sideloadly) envoie la position en arrière-plan ; la web app ajo
 2. Partager > **Sur l'écran d'accueil**.
 3. Ouvrir l'appli depuis l'écran d'accueil, se connecter, puis Plus > **Activer les notifications**.
 
+**Montre Galaxy Watch (Wear OS)**
+
+Pas de Play Store : on installe l'APK en ADB sans fil, depuis un ordi sur le même Wi-Fi que la montre.
+
+1. Télécharger `genepi-ops-montre-x.y.apk` dans la préversion **montre-v…** des [Releases](../../releases).
+2. Sur la montre : Paramètres > À propos de la montre > Logiciel > toucher **Version du logiciel** 5 fois (options de développement activées).
+3. Paramètres > Options de développement : activer **Débogage ADB** et **Débogage sans fil**, puis **Associer un nouvel appareil** : la montre affiche une adresse `IP:port` et un code.
+4. Sur l'ordi, avec les [platform-tools Android](https://developer.android.com/tools/releases/platform-tools) :
+   ```bash
+   adb pair IP:PORT_D_ASSOCIATION        # entrer le code affiché
+   adb connect IP:PORT_DU_DEBOGAGE       # le port affiché sur l'écran « Débogage sans fil »
+   adb install -r genepi-ops-montre-0.1.apk
+   ```
+5. Ouvrir **Génépi Ops** sur la montre, choisir son nom, entrer son **code perso** (le même que sur le téléphone ; le clavier de la montre ou la saisie sur le téléphone). Autoriser la position quand la boussole la demande.
+6. Bouton Action (Ultra) : dans les paramètres de la montre, section des boutons (Fonctions avancées), choisir l'appli **Tournée !**.
+
+Mise à jour : réinstaller le nouvel APK avec `adb install -r` (les réglages restent). Même identifiant et même clé de signature que l'appli téléphone.
+
 ---
 
 ## Architecture
@@ -115,7 +151,8 @@ L'appli native (Sideloadly) envoie la position en arrière-plan ; la web app ajo
 ```
  Android (Capacitor)  ─┐
                        ├─ HTTPS + WebSocket ─ Cloudflare ─ Apache/nginx ─ Node (127.0.0.1:8787)
- iPhone (web app)     ─┘                                                     │
+ iPhone (web app)     ─┤
+ Montre (Wear OS)     ─┘                                                     │
                                                                              ├─ MariaDB (ou data/state.json), data/photos/
                                                                              ├─ Open-Meteo (bulletin)
                                                                              └─ GitHub Issues (logs)
@@ -290,6 +327,8 @@ Le workflow `.github/workflows/android.yml` tourne à chaque push :
 
 **Sortir une version** : monter `version` dans `package.json`, ajouter l'entrée du changelog ci-dessous, pousser. Les téléphones la proposent au démarrage suivant.
 
+**Appli montre** : le workflow `.github/workflows/wear.yml` tourne quand `wear/` change. Projet Gradle à part (Java, sans Capacitor), sa propre version (`montreVersion` dans `wear/app/build.gradle`), même clé de signature. Il publie une **préversion** `montre-v<version>` : l'appli téléphone (qui lit `releases/latest`) et le webhook du serveur l'ignorent. Inversement, les workflows du téléphone ignorent `wear/`.
+
 Le dépôt est en objets **SHA-256** : `actions/checkout` ne sait pas le récupérer, d'où le `git clone` manuel dans le workflow.
 
 ---
@@ -333,8 +372,9 @@ shared/         réducteur et calculs communs téléphone/serveur
 server/         serveur Node (server.js, store.js pour le stockage, migrate-to-mariadb.js, gen-config.js)
 public/         icônes, manifeste, service worker
 android/        projet Capacitor Android
+wear/           appli montre Wear OS (Java, projet Gradle à part)
 deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-autoupdate), vhosts Apache/nginx, service systemd, config exemple
-.github/        workflow de compilation de l'APK
+.github/        workflows de compilation (APK téléphone, IPA iPhone, APK montre)
 ```
 
 ---
@@ -342,6 +382,12 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
+
+### 1.11 + montre 0.1 alpha — 17 décembre 2026 à 23 h 30
+- ⌚ **Première version de l'appli montre** (Wear OS, Galaxy Watch), dans `wear/` : tournée en deux taps avec compte à rebours qui vibre, messages rapides à la bande, boussole vers chaque pote (distance, altitude, âge de la position), écran du jour (dernière montée télécabine, météo, risque), SOS par appui long, tuile et raccourci « Tournée ! » pour le bouton Action. Publiée à part, en préversion `montre-v0.1`.
+- 💬 **Messages rapides** (nouvelle op `msg.add`) : notif sur les téléphones (locale sur Android, push web sur iPhone), gardés côté serveur (50 derniers).
+- Serveur : `/api/montre`, un résumé léger pour la montre (potes, positions, RDV, SOS, alertes, messages, météo, horaires de la télécabine).
+- Le webhook ignore les releases de la montre (préversions `montre-…`) : pas de mise à jour du serveur pour rien. Les builds téléphone et iPhone ignorent `wear/`.
 
 ### 1.10 — 15 décembre 2026 à 17 h 56
 - 🤖 Première version installée par la **mise à jour automatique** (test du webhook GitHub de la 1.9).

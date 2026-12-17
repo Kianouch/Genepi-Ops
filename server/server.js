@@ -157,6 +157,7 @@ function notifText(op) {
     case 'sos.add': return { title: `🆘 SOS ${nameOf(d.user)}`, body: 'Ouvre l\'appli pour voir sa position', urgent: true };
     case 'alert.add': return { title: `⚠️ ${nameOf(d.user)} ne bouge plus`, body: 'Immobile depuis 20 min sur le domaine. Chute ou pause bar ?', urgent: true };
     case 'loto.set': return { title: '🎱 Loto Lose : le podium des losers', body: (d.podium || []).map((u, i) => `${['🥇', '🥈', '🥉'][i]} ${nameOf(u)}`).join('  ') };
+    case 'msg.add': return { title: `💬 ${nameOf(d.by)}`, body: String(d.text || '') };
     case 'tournee.start': return { title: d.kind === 'fat' ? '🍺 Tournée de Fart !' : d.kind === 'biere' ? `🍻 Tournée de bière${d.venue ? ' au ' + d.venue : ''} !` : '🥃 Tournée !', body: `${nameOf(d.by)} lance une tournée, sortez les verres` };
   }
   return null;
@@ -279,6 +280,7 @@ function opSummary(op) {
     case 'loto.del': return `Loto Lose du ${d.date} effacé`;
     case 'plan.point': return `plan calé : ${d.label || 'point'} (${d.lat?.toFixed?.(5)}, ${d.lon?.toFixed?.(5)})`;
     case 'plan.del': return 'point de calage du plan supprimé';
+    case 'msg.add': return `message rapide : ${d.text}`;
     case 'risk.set': return `risque avalanche ${d.date} : ${d.value}`;
     default: return op.type;
   }
@@ -434,6 +436,8 @@ async function githubHook(req, res) {
   if (event === 'ping') return send(res, 200, { ok: true, pong: true });
   if (event !== 'release' || !['published', 'released'].includes(j.action)) return send(res, 202, { ok: true, ignored: `${event}/${j.action || ''}` });
   const tag = String(j.release?.tag_name || '').slice(0, 40);
+  // Les releases de l'appli montre (montre-v0.1…, préversions) ne touchent pas au serveur.
+  if (j.release?.prerelease || tag.startsWith('montre-')) return send(res, 202, { ok: true, ignored: 'montre ' + tag });
   try {
     fs.mkdirSync(path.dirname(UPDATE_TRIGGER), { recursive: true });
     fs.writeFileSync(UPDATE_TRIGGER, JSON.stringify({ tag, ts: Date.now() }) + '\n');
@@ -504,6 +508,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/state') {
         return send(res, 200, { state: publicState(), positions: lastPositions(), users: users.map(({ code, ...u }) => u), settings: { ...settings, plan: { ...settings.plan, available: fs.existsSync(PLAN_IMG), v: planVersion() } }, me, pushOn: (pushSubs[me] || []).some((x) => /push\.apple\.com/.test(x.endpoint)) /* web app iPhone abonnée : l'appli native se tait */, nativeSeen: meta.nativeSeen || {}, nativePlat: meta.nativePlat || {}, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now() });
       }
+      if (p === '/api/montre') return send(res, 200, montreInfo(me));
       if (p === '/api/ops' && req.method === 'POST') {
         const { ops = [] } = await json(req);
         for (const op of ops) {
@@ -655,6 +660,31 @@ function prunePositions(user) {
   const cut = Date.now() - KEEP_MS;
   positions[user] = (positions[user] || []).filter((x) => x.ts > cut).slice(-2000);
 }
+// Résumé léger pour l'appli montre (Wear OS) : potes, positions, RDV, SOS, météo et télécabine du jour.
+function montreInfo(me) {
+  const now = Date.now();
+  const { date } = parisNow();
+  const day = bulletin?.days?.find((x) => x.date === date) || null;
+  let sched = null;
+  try { sched = pistes.info(date).schedule; } catch {}
+  const lifts = (() => { try { const l = pistes.info(date).lifts || []; return { open: l.filter((x) => x.status === 'open').length, total: l.length }; } catch { return null; } })();
+  return {
+    me, version: VERSION, serverTime: now, date,
+    users: users.map(({ id, name, emoji }) => ({ id, name, emoji })),
+    present: users.filter((u) => (!u.from || date >= u.from) && (!u.until || date <= u.until)).map((u) => u.id),
+    positions: lastPositions(),
+    places: settings.places,
+    rdvs: state.rdvs.filter((r) => (r.until || 0) > now - 15 * 60e3).slice(-5),
+    sos: state.sos.filter((s) => !s.ack && now - (s.ts || 0) < 6 * 3600e3),
+    alerts: state.alerts.filter((a) => !a.ack && now - (a.ts || 0) < 6 * 3600e3),
+    msgs: (state.msgs || []).slice(-5),
+    tournees: state.tournees.length,
+    meteo: bulletin ? { haut: bulletin.now?.haut || null, bas: bulletin.now?.bas || null, day, iso0: bulletin.iso0Midi } : null,
+    risk: state.risk[date]?.value ?? null,
+    schedule: sched, lifts
+  };
+}
+
 function lastPositions() {
   const out = {};
   for (const [u, list] of Object.entries(positions)) if (list.length) out[u] = list[list.length - 1];

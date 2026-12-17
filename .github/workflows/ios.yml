@@ -4,7 +4,7 @@ name: IPA iPhone (Sideloadly)
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', 'wear/**', '.github/workflows/wear.yml']
   workflow_dispatch:
 
 permissions:

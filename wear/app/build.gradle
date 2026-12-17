@@ -1,0 +1,53 @@
+apply plugin: 'com.android.application'
+
+// Version de l'appli montre : indépendante de celle du téléphone (montre 0.1, 0.2…).
+def montreVersion = "0.1"
+def montreCode = 1
+
+android {
+    namespace = "net.kianouch.genepiops.wear"
+    compileSdk = 36
+    defaultConfig {
+        // Même identifiant et même clé que l'appli téléphone (convention Wear OS, et déjà enregistré pour la vérification développeur).
+        applicationId "net.kianouch.genepiops"
+        minSdkVersion 30
+        targetSdkVersion 36
+        versionCode montreCode
+        versionName montreVersion + "-montre"
+        buildConfigField "String", "MONTRE_VERSION", "\"${montreVersion}\""
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+    lint {
+        checkReleaseBuilds = false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    signingConfigs {
+        release {
+            // Clé fournie par GitHub Actions (Secrets), jamais dans le dépôt. La même que pour le téléphone.
+            def ks = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig System.getenv("ANDROID_KEYSTORE_PATH") ? signingConfigs.release : signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.wear.tiles:tiles:1.4.1"
+    implementation "androidx.wear.protolayout:protolayout:1.2.1"
+    implementation "com.google.guava:guava:33.3.1-android"
+}

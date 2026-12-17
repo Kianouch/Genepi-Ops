@@ -1,0 +1,16 @@
+// Appli montre Wear OS de Génépi Ops (projet Gradle à part, l'appli téléphone n'en dépend pas).
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'genepi-ops-montre'
+include ':app'
