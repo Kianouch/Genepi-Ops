@@ -97,6 +97,8 @@ Appli autonome pour Galaxy Watch (Wear OS 3 et plus) : elle parle directement au
 
 Hors réseau, les envois (tournée, message, SOS) attendent sur la montre et partent dès que ça capte.
 
+**Batterie** : rien ne tourne quand l'appli est fermée ou l'écran éteint. Appli ouverte : GPS seulement sur l'écran Potes (un point toutes les 10 s, précision équilibrée, coupé tout seul au bout de 3 min avec un bouton pour le relancer), boussole à ~5 mesures/s, serveur interrogé toutes les 60 s sur l'accueil et 30 s sur Potes et Le jour, jamais sur les autres écrans. Le SOS utilise la dernière position connue, sans allumer le GPS.
+
 ---
 
 ## Installer l'appli
@@ -388,6 +390,9 @@ Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.2
 
 ### 1.12 — 18 décembre 2026 à 0 h 29
 - 📷 **Webcams réparées** : seule Punta Bagna avait une image. Les autres caméras Skaping (Plateau d'Arrondaz, Petit Vallon, départ télécabine) publient leurs photos sans dossier `large/` dans l'adresse, que le serveur ne reconnaissait pas (« photo introuvable »). C'est corrigé, et le serveur récupère maintenant **toutes les caméras toutes les 10 min** (la photo n'est téléchargée que si elle a changé). L'appli demande aussi la photo d'une caméra jamais vue au lieu d'afficher un cadre vide.
+
+### Montre 0.3 alpha — 18 décembre 2026 à 09 h 21
+- 🔋 **Batterie** : GPS de l'écran Potes à 10 s au lieu de 5, en précision équilibrée, coupé tout seul après 3 min (bouton « Relancer le GPS ») ; plus de GPS sur l'écran SOS (dernière position connue) ; boussole lue ~5 fois/s au lieu de ~15 ; serveur interrogé toutes les 60 s sur l'accueil (30 s avant), 30 s sur Potes (15 s avant), plus du tout sur Tournée, Messages et Mise à jour ; pas de rechargement en revenant dans l'appli moins de 20 s après le dernier.
 
 ### Montre 0.2 alpha — 18 décembre 2026 à 08 h 46
 - ⬆️ **Mise à jour intégrée de l'appli montre** : elle cherche la dernière préversion `montre-v…` sur GitHub au lancement, affiche un bouton sur l'accueil, télécharge l'APK et l'installe (PackageInstaller, avec confirmation la première fois). Recherche à la main en touchant la ligne de version. Rien ne change côté téléphone ni serveur.

@@ -15,6 +15,8 @@ import android.hardware.SensorManager;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.location.LocationRequest;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -72,6 +74,16 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     private SensorManager sensors;
     private LocationManager locs;
     private boolean listening = false;
+    private long lastRefresh = 0;
+    // Batterie : le GPS de l'écran Potes se coupe tout seul après 3 min (bouton pour le relancer).
+    static final long GPS_MAX_MS = 3 * 60000;
+    private long gpsStart = 0;
+    private boolean gpsPaused = false;
+    private final Runnable gpsTimeout = () -> {
+        try { locs.removeUpdates(this); } catch (Exception ignored) { }
+        gpsPaused = true;
+        if (screen.equals("potes")) showPotes(focus);
+    };
     private float azimuth = 0;
     private boolean hasAzimuth = false;
     private long lastArrowUpdate = 0;
@@ -124,9 +136,10 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     protected void onResume() {
         super.onResume();
         ui.removeCallbacks(refreshLoop);
-        ui.post(refreshLoop);
+        // Pas de rechargement si le dernier date de moins de 20 s (aller-retour rapide dans l'appli).
+        ui.postDelayed(refreshLoop, Math.max(0, 20000 - (System.currentTimeMillis() - lastRefresh)));
         Updater.check(this, false, () -> { if (screen.equals("home")) showHome(); });
-        if (screen.equals("potes") || screen.equals("sos")) startListening();
+        if (screen.equals("potes")) startListening();
     }
 
     @Override
@@ -157,13 +170,16 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     private final Runnable refreshLoop = new Runnable() {
         @Override
         public void run() {
-            refresh(false);
-            ui.postDelayed(this, screen.equals("potes") ? 15000 : 30000);
+            // Batterie : mises à jour auto seulement sur les écrans qui affichent des données du serveur.
+            boolean passive = screen.equals("home") || screen.equals("jour") || screen.equals("potes");
+            if (passive) refresh(false);
+            ui.postDelayed(this, screen.equals("home") ? 60000 : 30000);
         }
     };
 
     private void refresh(boolean loud) {
         if (!api.loggedIn()) return;
+        lastRefresh = System.currentTimeMillis();
         api.montre((r, err) -> {
             if (r != null) {
                 data = r;
@@ -422,10 +438,17 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     private void showPotes(String focusUser) {
         boolean same = screen.equals("potes");
         int y = scroll.getScrollY();
+        if (!same) { gpsPaused = false; gpsStart = 0; }
         focus = focusUser;
         page("potes", "🧭 Les potes");
         posSource = text("", 11, GREY, false);
         col.addView(posSource);
+        if (gpsPaused) col.addView(button("📡 Relancer le GPS", CARD, v -> {
+            gpsPaused = false;
+            gpsStart = 0;
+            stopListening();
+            showPotes(focus);
+        }));
         arrows.clear();
         List<String> order = new ArrayList<>();
         if (focus != null) order.add(focus);
@@ -487,10 +510,10 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         }
         JSONObject p = posOf(api.me());
         if (p != null) {
-            if (posSource != null) posSource.setText("📍 Position du tél (" + ago(p.optLong("ts")) + "), GPS montre en recherche…");
+            if (posSource != null) posSource.setText("📍 Position du tél (" + ago(p.optLong("ts")) + "), GPS montre " + (gpsPaused ? "en pause" : "en recherche…"));
             return new double[] { p.optDouble("lat"), p.optDouble("lon"), p.optDouble("alt", Double.NaN) };
         }
-        if (posSource != null) posSource.setText("📍 GPS en recherche…");
+        if (posSource != null) posSource.setText(gpsPaused ? "📍 GPS de la montre en pause" : "📍 GPS en recherche…");
         return null;
     }
 
@@ -570,11 +593,11 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         col.addView(b);
         col.addView(text("Urgences : 112 · Pisteurs : demande au télésiège", 11, GREY, false));
         col.addView(button("‹ Retour", CARD, v -> showHome()));
-        startListening();
     }
 
     private void sendSos() {
         try {
+            lastKnown(); // batterie : pas de GPS allumé en avance, on prend la dernière position connue
             long ts = Api.serverNow();
             double[] p = myPos();
             JSONObject d = new JSONObject().put("id", "sos-" + ts).put("user", api.me()).put("ts", ts);
@@ -597,22 +620,48 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         if (listening) return;
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }, 1);
-        } else {
+        } else if (!gpsPaused) {
             try {
+                lastKnown();
                 String provider = locs.getAllProviders().contains("fused") ? "fused" : LocationManager.GPS_PROVIDER;
-                Location last = locs.getLastKnownLocation(provider);
-                if (last != null) myFix = last;
-                locs.requestLocationUpdates(provider, 5000, 0, this, Looper.getMainLooper());
+                if (Build.VERSION.SDK_INT >= 31) {
+                    // Batterie : un point toutes les 10 s, précision « équilibrée » (Wi-Fi / réseau d'abord, GPS si besoin).
+                    LocationRequest req = new LocationRequest.Builder(10000)
+                        .setQuality(LocationRequest.QUALITY_BALANCED_POWER_ACCURACY)
+                        .setMinUpdateIntervalMillis(10000)
+                        .build();
+                    locs.requestLocationUpdates(provider, req, getMainExecutor(), this);
+                } else {
+                    locs.requestLocationUpdates(provider, 10000, 0, this, Looper.getMainLooper());
+                }
+                if (gpsStart == 0) gpsStart = System.currentTimeMillis();
+                ui.removeCallbacks(gpsTimeout);
+                ui.postDelayed(gpsTimeout, Math.max(0, gpsStart + GPS_MAX_MS - System.currentTimeMillis()));
             } catch (Exception ignored) {
             }
         }
+        // Boussole : ~5 mesures par seconde, ça reste fluide.
         Sensor rot = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
-        if (rot != null) sensors.registerListener(this, rot, SensorManager.SENSOR_DELAY_UI);
+        if (rot != null) sensors.registerListener(this, rot, 200000);
         listening = true;
+    }
+
+    /** Dernière position connue par Android (gratuit en batterie), si plus récente que la nôtre. */
+    @SuppressLint("MissingPermission")
+    private void lastKnown() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return;
+        for (String prov : locs.getAllProviders()) {
+            try {
+                Location l = locs.getLastKnownLocation(prov);
+                if (l != null && (myFix == null || l.getTime() > myFix.getTime())) myFix = l;
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private void stopListening() {
         if (!listening) return;
+        ui.removeCallbacks(gpsTimeout);
         try { locs.removeUpdates(this); } catch (Exception ignored) { }
         sensors.unregisterListener(this);
         listening = false;
@@ -622,7 +671,7 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
-        if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED && (screen.equals("potes") || screen.equals("sos"))) {
+        if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED && screen.equals("potes")) {
             stopListening();
             startListening();
         }
@@ -765,7 +814,7 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
 
     private void page(String name, String title) {
         if (!name.equals("countdown")) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        if (!name.equals("potes") && !name.equals("sos")) stopListening();
+        if (!name.equals("potes")) stopListening();
         boolean changed = !name.equals(screen);
         screen = name;
         col.removeAllViews();

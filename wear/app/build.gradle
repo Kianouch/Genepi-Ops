@@ -1,8 +1,8 @@
 apply plugin: 'com.android.application'
 
 // Version de l'appli montre : indépendante de celle du téléphone (montre 0.1, 0.2…).
-def montreVersion = "0.2"
-def montreCode = 2
+def montreVersion = "0.3"
+def montreCode = 3
 
 android {
     namespace = "net.kianouch.genepiops.wear"
