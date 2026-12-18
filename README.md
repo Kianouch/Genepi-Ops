@@ -92,6 +92,7 @@ Appli autonome pour Galaxy Watch (Wear OS 3 et plus) : elle parle directement au
 | ☀️ **Le jour** | Compte à rebours avant la **dernière montée de la télécabine** (vert / orange / rouge), remontées ouvertes, météo en haut et en bas, neige fraîche, isotherme, risque d'avalanche, RDV. |
 | 🆘 **SOS** | Appui long : SOS à toute la bande avec la position. Un SOS ou une alerte d'immobilité d'un pote s'affiche en bandeau ; on le touche et la boussole pointe vers lui, avec un bouton « Vu, j'arrive ». |
 | **Tuile** | Glisser depuis le cadran : Tournée, Messages, Potes, et le prochain RDV. |
+| **Mises à jour** | Bouton ⬆️ sur l'accueil quand une nouvelle version de la montre est publiée : téléchargement et installation depuis la montre. |
 | **Raccourci « Tournée ! »** | Une deuxième icône qui ouvre directement la tournée, à mettre sur le **bouton Action** de la Galaxy Watch Ultra. |
 
 Hors réseau, les envois (tournée, message, SOS) attendent sur la montre et partent dès que ça capte.
@@ -142,7 +143,9 @@ Pas de Play Store : on installe l'APK en ADB sans fil, depuis un ordi sur le mê
 5. Ouvrir **Génépi Ops** sur la montre, choisir son nom, entrer son **code perso** (le même que sur le téléphone ; le clavier de la montre ou la saisie sur le téléphone). Autoriser la position quand la boussole la demande.
 6. Bouton Action (Ultra) : dans les paramètres de la montre, section des boutons (Fonctions avancées), choisir l'appli **Tournée !**.
 
-Mise à jour : réinstaller le nouvel APK avec `adb install -r` (les réglages restent). Même identifiant et même clé de signature que l'appli téléphone.
+**Mises à jour** (depuis la montre 0.2) : l'appli regarde les préversions `montre-v…` des Releases GitHub au lancement (au plus toutes les 3 h). Si une version plus récente existe, un bouton **⬆️ Montre x.y dispo** apparaît sur l'accueil : elle télécharge l'APK et l'installe elle-même. La première fois, la montre demande d'autoriser Génépi Ops à installer des applis, puis de confirmer ; ensuite, Android peut la mettre à jour sans rien demander. On peut aussi chercher à la main en touchant la ligne de version en bas de l'accueil. Seule la 0.1 (qui n'a pas ce bouton) se remplace avec `adb install -r`.
+
+Même identifiant et même clé de signature que l'appli téléphone.
 
 ---
 
@@ -385,6 +388,9 @@ Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.2
 
 ### 1.12 — 18 décembre 2026 à 0 h 29
 - 📷 **Webcams réparées** : seule Punta Bagna avait une image. Les autres caméras Skaping (Plateau d'Arrondaz, Petit Vallon, départ télécabine) publient leurs photos sans dossier `large/` dans l'adresse, que le serveur ne reconnaissait pas (« photo introuvable »). C'est corrigé, et le serveur récupère maintenant **toutes les caméras toutes les 10 min** (la photo n'est téléchargée que si elle a changé). L'appli demande aussi la photo d'une caméra jamais vue au lieu d'afficher un cadre vide.
+
+### Montre 0.2 alpha — 18 décembre 2026 à 08 h 46
+- ⬆️ **Mise à jour intégrée de l'appli montre** : elle cherche la dernière préversion `montre-v…` sur GitHub au lancement, affiche un bouton sur l'accueil, télécharge l'APK et l'installe (PackageInstaller, avec confirmation la première fois). Recherche à la main en touchant la ligne de version. Rien ne change côté téléphone ni serveur.
 
 ### 1.11 + montre 0.1 alpha — 17 décembre 2026 à 23 h 30
 - ⌚ **Première version de l'appli montre** (Wear OS, Galaxy Watch), dans `wear/` : tournée en deux taps avec compte à rebours qui vibre, messages rapides à la bande, boussole vers chaque pote (distance, altitude, âge de la position), écran du jour (dernière montée télécabine, météo, risque), SOS par appui long, tuile et raccourci « Tournée ! » pour le bouton Action. Publiée à part, en préversion `montre-v0.1`.

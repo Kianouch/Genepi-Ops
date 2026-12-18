@@ -125,6 +125,7 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         super.onResume();
         ui.removeCallbacks(refreshLoop);
         ui.post(refreshLoop);
+        Updater.check(this, false, () -> { if (screen.equals("home")) showHome(); });
         if (screen.equals("potes") || screen.equals("sos")) startListening();
     }
 
@@ -261,15 +262,51 @@ public class MainActivity extends Activity implements SensorEventListener, Locat
         col.addView(button("🧭 Potes", CARD, v -> showPotes(null)));
         col.addView(button("☀️ Le jour", CARD, v -> showJour()));
         col.addView(button("🆘 SOS", RED, v -> showSos()));
+        JSONObject upd = Updater.available(this);
+        if (upd != null) col.addView(button("⬆️ Montre " + upd.optString("version") + " dispo\ntouche pour installer", BLUE, v -> showUpdate()));
         JSONObject last = lastMsg();
         if (last != null) col.addView(text("💬 " + nameOf(last.optString("by")) + " : " + last.optString("text") + " · " + ago(last.optLong("ts")), 12, GREY, false));
         int pending = api.pending();
         if (pending > 0) col.addView(text("⏳ " + pending + " envoi" + (pending > 1 ? "s" : "") + " en attente de réseau", 12, ORANGE, false));
-        col.addView(text("Montre " + BuildConfig.MONTRE_VERSION + " alpha · " + nameOf(api.me()), 11, GREY, false));
+        TextView ver = text("Montre " + BuildConfig.MONTRE_VERSION + " alpha · " + nameOf(api.me()) + "\n(touche pour chercher une mise à jour)", 11, GREY, false);
+        ver.setOnClickListener(v -> showUpdate());
+        col.addView(ver);
         TextView out = button("Déconnexion (appui long)", Color.rgb(20, 20, 20), v -> toast("Appui long pour te déconnecter"));
         out.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         out.setOnLongClickListener(v -> { api.logout(); data = null; showLogin(); return true; });
         col.addView(out);
+    }
+
+    // ---------- Mise à jour ----------
+
+    private void showUpdate() {
+        page("update", "⬆️ Mise à jour");
+        JSONObject u = Updater.available(this);
+        TextView status = text("", 13, GREY, false);
+        if (u == null) {
+            col.addView(text("Montre " + BuildConfig.MONTRE_VERSION, 14, Color.WHITE, false));
+            status.setText("Recherche…");
+            col.addView(status);
+            Updater.check(this, true, () -> { if (screen.equals("update")) showUpdate(); });
+            ui.postDelayed(() -> { if (screen.equals("update") && Updater.available(this) == null) status.setText("Tu as la dernière version 👍"); }, 6000);
+        } else {
+            String url = u.optString("url");
+            col.addView(text("Montre " + BuildConfig.MONTRE_VERSION + " → " + u.optString("version"), 15, Color.WHITE, true));
+            col.addView(status);
+            final boolean[] busy = { false };
+            col.addView(button("Installer", BLUE, v -> {
+                if (busy[0]) return;
+                busy[0] = true;
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                Updater.install(this, url, (msg, done, failed) -> {
+                    status.setTextColor(failed ? RED : GREY);
+                    status.setText(msg);
+                    if (done) { busy[0] = false; getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
+                });
+            }));
+            col.addView(text("La montre peut demander d'autoriser l'installation (une fois), puis de confirmer.", 11, GREY, false));
+        }
+        col.addView(button("‹ Retour", CARD, v -> showHome()));
     }
 
     // ---------- Tournée ----------
