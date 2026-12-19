@@ -229,6 +229,60 @@ export function newer(a, b) {
   return false;
 }
 
+// Quoi de neuf : les entrées du Changelog du README (sur GitHub) entre la version installée et la nouvelle.
+// Les entrées « Montre » sont laissées de côté (appli montre à part).
+export async function changelogBetween(from, to, ref = 'main') {
+  try {
+    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${ref}/README.md`, { cache: 'no-store' });
+    if (!r.ok) return [];
+    const md = (await r.text()).split(/^## Changelog\s*$/m)[1] || '';
+    const out = [];
+    for (const part of md.split(/^### /m).slice(1)) {
+      const m = part.match(/^(\d+\.\d+(?:\.\d+)?)\b[^\n—]*—\s*([^\n]*)\n([\s\S]*)$/); // « 1.11 + montre 0.1 alpha — … » compte pour la 1.11
+      if (!m) continue; // « Montre 0.3 alpha », etc.
+      const [, v, when, body] = m;
+      if (newer(v, from) && !newer(v, to)) out.push({ v, when: when.trim(), body: body.trim() });
+    }
+    return out; // de la plus récente à la plus ancienne (ordre du README)
+  } catch { return []; }
+}
+// Rendu simple du Markdown du changelog : puces (et sous-puces), gras, code et liens réduits à leur texte.
+function inlineMd(t) {
+  const parts = [];
+  const re = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\([^)]+\)/g;
+  let i = 0, m;
+  while ((m = re.exec(t))) {
+    if (m.index > i) parts.push(t.slice(i, m.index));
+    parts.push(m[1] ? h('b', {}, m[1]) : m[2] ? h('code', {}, m[2]) : m[3]);
+    i = re.lastIndex;
+  }
+  if (i < t.length) parts.push(t.slice(i));
+  return parts;
+}
+// Plusieurs versions de retard : la plus récente est ouverte, les autres repliées (un toucher pour lire),
+// et au-delà de 6 on résume le reste en une ligne.
+const MAX_CL = 6;
+export function changelogView(entries) {
+  if (!entries.length) return null;
+  const list = (e) => h('ul', {}, ...e.body.split('\n').filter((l) => /^\s*- /.test(l)).map((l) => h('li', { class: /^\s{2,}- /.test(l) ? 'sub' : '' }, ...inlineMd(l.replace(/^\s*- /, '')))));
+  const shown = entries.slice(0, MAX_CL), rest = entries.length - shown.length;
+  return h('div', { class: 'changelog' },
+    h('h3', {}, entries.length > 1 ? `Quoi de neuf · ${entries.length} versions` : 'Quoi de neuf'),
+    ...shown.map((e, i) => i === 0
+      ? h('div', { class: 'cl-entry' }, h('b', {}, e.v), h('small', {}, ` · ${e.when}`), list(e))
+      : h('details', { class: 'cl-entry' }, h('summary', {}, h('b', {}, e.v), h('small', {}, ` · ${e.when}`)), list(e))),
+    rest > 0 ? h('small', { class: 'muted' }, `… et ${rest} version${rest > 1 ? 's' : ''} plus ancienne${rest > 1 ? 's' : ''} (détail dans le README sur GitHub).`) : null);
+}
+
+// Après une mise à jour (Android installée, web app rechargée), on montre une fois ce qui a changé.
+export async function whatsNew() {
+  const seen = LS.get('seenVersion', null);
+  LS.set('seenVersion', APP_VERSION);
+  if (!seen || !newer(APP_VERSION, seen)) return;
+  const entries = await changelogBetween(seen, APP_VERSION);
+  if (entries.length) sheet(`Version ${shortVersion(APP_VERSION)} installée 🎉`, (close) => h('div', {}, changelogView(entries), h('button', { class: 'btn big', onclick: close }, 'Top')));
+}
+
 // Mise à jour intégrée : téléchargement dans l'appli avec barre de progression, puis installeur Android.
 function updateBox(apk, close) {
   const fillBar = h('i', { style: { width: '0%' } });
@@ -292,7 +346,9 @@ export async function checkUpdate({ silent = true } = {}) {
       if (isIOS) { // iPhone (Sideloadly) : pas d'installation depuis l'appli, on prévient juste.
         const ipa = (rel.assets || []).find((a) => a.name.endsWith('.ipa'));
         if (ipa && newer(rel.tag_name, APP_VERSION)) {
+          const notes = changelogView(await changelogBetween(APP_VERSION, rel.tag_name, rel.tag_name));
           sheet(`Nouvelle version ${rel.tag_name.replace(/^v/, '')} 🎉`, (close) => h('div', {},
+            notes,
             h('p', {}, `Tu as la ${shortVersion(APP_VERSION)}. Sur iPhone, la mise à jour passe par Sideloadly : récupère le nouvel IPA sur un ordi et réinstalle-le par-dessus (tes données restent). Ça remet aussi les 7 jours à zéro.`),
             h('button', { class: 'btn ghost', onclick: close }, 'OK')));
           return true;
@@ -302,9 +358,10 @@ export async function checkUpdate({ silent = true } = {}) {
       }
       const apk = (rel.assets || []).find((a) => a.name.endsWith('.apk'));
       if (apk && newer(rel.tag_name, APP_VERSION)) {
+        const notes = changelogView(await changelogBetween(APP_VERSION, rel.tag_name, rel.tag_name));
         sheet(`Nouvelle version ${rel.tag_name.replace(/^v/, '')} 🎉`, (close) => h('div', {},
+          notes,
           h('p', {}, `Tu as la ${shortVersion(APP_VERSION)}. La mise à jour se télécharge ici et s'installe par-dessus : tes données restent.`),
-          rel.body ? h('pre', { class: 'notes' }, rel.body.slice(0, 1500)) : null,
           updateBox(apk, close)));
         return true;
       }

@@ -429,6 +429,11 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
 
+### 1.15 — 19 décembre 2026 à 12 h 49
+- 📰 **Quoi de neuf en haut de la fenêtre de mise à jour** (Android et iPhone) : les nouveautés de la version, tirées de ce Changelog, avant le bouton « Mettre à jour ».
+- **Plusieurs versions de retard** : toutes les versions manquées sont listées, de la plus récente à la plus ancienne. La plus récente est dépliée, les autres repliées (un toucher pour lire) ; au-delà de 6, une ligne résume le reste. Les entrées de la montre sont laissées de côté.
+- Après la mise à jour (APK installé, web app rechargée), l'appli montre une fois « Version X installée » avec ce qui a changé depuis la version d'avant.
+
 ### 1.14 — 19 décembre 2026 à 10 h 46
 - 🧾 **Synchro Tricount dans les deux sens** : Tricount devient la caisse. Les dépenses et tournées payées saisies dans l'appli sont créées dans Tricount, celles saisies ou modifiées dans Tricount arrivent dans l'appli avec leurs parts exactes, les suppressions suivent des deux côtés. Toutes les 5 min, et ~10 s après une saisie.
 - ⚠️ Repose sur l'**API non officielle** de l'appli Android Tricount, trouvée par d'autres ([elrandar/tricount-api](https://github.com/elrandar/tricount-api), [wenceslas-sanchez/tricount-extractor](https://github.com/wenceslas-sanchez/tricount-extractor)) : voir la section « Synchro Tricount ».

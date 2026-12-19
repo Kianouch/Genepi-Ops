@@ -2,7 +2,7 @@ import './log.js';
 import './style.css';
 import { h, sheet, toast, ago } from './ui.js';
 import { session, store, subscribe, connect, refresh, flush, login, req, onEvent, dispatch, pendingCount, nameOf, isNative, serverNow } from './api.js';
-import { setupNotifications, onNotifTab, notifyOp, checkUpdate, scheduleMorning, scheduleLoto, onResume, APP_VERSION, enableWebPush, updateTracking } from './native.js';
+import { setupNotifications, onNotifTab, notifyOp, checkUpdate, whatsNew, scheduleMorning, scheduleLoto, onResume, APP_VERSION, enableWebPush, updateTracking } from './native.js';
 import { log } from './log.js';
 import * as radar from './views/radar.js';
 import * as comptes from './views/comptes.js';
@@ -131,6 +131,7 @@ function start() {
   refresh().catch((e) => log('warn', 'premier chargement', e.message));
   flush();
   checkUpdate();
+  setTimeout(whatsNew, 1500);
   setTimeout(iphoneWebOnboarding, 2500);
   onResume(() => { refresh().catch(() => {}); flush(); });
   setInterval(() => { if (current === 'radar' && document.visibilityState === 'visible') radar.update(); else dirty.add('radar'); }, 60e3); // rafraîchit les "il y a X min"
