@@ -288,6 +288,7 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `planImage` | Chemin du plan des pistes (JPEG, par défaut `data/plan.jpg`). Image sous droits : jamais dans le dépôt |
 | `planSeeds` | Points de départ approximatifs du calage du plan (`[{ x, y, lat, lon, label }]`), utilisés tant qu'il y a moins de 3 points calés depuis l'appli |
 | `db` | Connexion MariaDB : `socketPath` (ou `host`/`port`), `user`, `password`, `database`. Absent : stockage dans `data/state.json`. Rempli par `genepi-db-setup` |
+| `exportDir`, `exportKeepDays` | Export quotidien des comptes à 6 h : dossier (par défaut `data/exports`, un sous-dossier daté par jour) et durée de conservation (60 jours) |
 | `webhookSecret` | Secret partagé avec le webhook GitHub de mise à jour automatique (créé par `genepi-update`, affiché par `genepi-webhook-info`) |
 | `updateTrigger` | Fichier de demande de mise à jour déposé par le webhook (par défaut `/var/lib/genepi-ops/trigger/update`, surveillé par `genepi-autoupdate.path`) |
 | `sejour` | Séjour courant : `slug` (identifiant stable, ex. `2027-01-Valfrejus`), `name`, `participants` (ids des comptes, ou `{ id, from, until }` pour des dates propres à ce séjour), `renamedFrom` (ancien `slug`, pour renommer sans perdre les données), `from`/`until` facultatifs. Changer de `slug` = repartir sur un séjour vierge, l'ancien reste en base. Voir « Plusieurs séjours » plus haut |
@@ -387,6 +388,10 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
+
+### 1.13 — 19 décembre 2026 à 10 h 05
+- 💾 **Export quotidien des comptes à 6 h** (heure de Paris) sur le serveur : `data/exports/AAAA-MM-JJ/` avec `comptes-<séjour>-<date>.csv` (s'ouvre dans Excel) et `etat-<séjour>-<date>.json` (soldes, remboursements, toutes les lignes et tout l'état partagé). Rattrapé au démarrage si le serveur était éteint à 6 h, 60 jours gardés (`exportDir`, `exportKeepDays`). Tricount ne sait pas importer de fichier (seulement un groupe Splitwise) : c'est une copie de secours lisible sans l'appli ni la base.
+- Écran admin : dernier export et bouton « Exporter maintenant ».
 
 ### 1.12 — 18 décembre 2026 à 0 h 29
 - 📷 **Webcams réparées** : seule Punta Bagna avait une image. Les autres caméras Skaping (Plateau d'Arrondaz, Petit Vallon, départ télécabine) publient leurs photos sans dossier `large/` dans l'adresse, que le serveur ne reconnaissait pas (« photo introuvable »). C'est corrigé, et le serveur récupère maintenant **toutes les caméras toutes les 10 min** (la photo n'est téléchargée que si elle a changé). L'appli demande aussi la photo d'une caméra jamais vue au lieu d'afficher un cadre vide.

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as webpush from 'web-push';
 import { emptyState, apply, NOTIFY_TYPES } from '../shared/reducer.js';
-import { parisNow, distM, toCSV, skiStats } from '../shared/compute.js';
+import { parisNow, distM, toCSV, skiStats, balances, settlements, ledger } from '../shared/compute.js';
 import { unlockedMap, allAchievements } from '../shared/achievements.js';
 import { openStore, KEEP_MS, participantsOf } from './store.js';
 import { createWebcams } from './webcam.js';
@@ -325,6 +325,7 @@ function adminInfo() {
     lockouts: [...fails.entries()].map(([ip, f]) => ({ ip, fails: f.n, until: f.until > now ? f.until : null, last: f.last })).filter((x) => x.until || now - x.last < LOCK_MS),
     globalLockUntil: globalUntil > now ? globalUntil : null,
     autoupdate: lastAutoUpdate(),
+    export: meta.exportLast || null,
     pistes: (({ source, updated, error, lifts, trails }) => ({ source, updated, error, lifts: lifts.length, trails: trails.length }))(pistes.info(parisNow().date)),
     audit: auditLog.slice(-400).reverse()
   };
@@ -494,6 +495,10 @@ const server = http.createServer(async (req, res) => {
           fails.clear(); globalUntil = 0; globalFails = [];
           audit('admin', me, 'blocages de connexion levés');
           return send(res, 200, { ok: true });
+        }
+        if (p === '/api/admin/export' && req.method === 'POST') {
+          const dir = dailyExport(true);
+          return dir ? send(res, 200, { ok: true, dir }) : send(res, 500, { error: 'export raté, voir les logs' });
         }
         if (p === '/api/admin/reset' && req.method === 'POST') {
           const { parts = [] } = await json(req);
@@ -775,6 +780,36 @@ setInterval(() => {
     pushTo(null, { title: `🎱 Loto Lose à ${L.time.replace(':', ' h ')} au ${L.place} !`, body: 'Inratable. Qui sera le roi des losers ce soir ?' });
   }
 }, 60e3);
+
+// ---------- Export quotidien des comptes (6 h, heure de Paris) ----------
+// Copie datée, lisible sans l'appli ni la base : exports/AAAA-MM-JJ/comptes-….csv (Excel) et etat-….json (tout).
+// Rattrapé au démarrage si le serveur était éteint à 6 h. Gardé exportKeepDays jours (60 par défaut).
+const EXPORT_DIR = path.resolve(HERE, cfg.exportDir || path.join(DATA, 'exports'));
+function dailyExport(force = false) {
+  const { date, hour } = parisNow();
+  if (!force && (hour < 6 || meta.exportDone === date)) return null;
+  try {
+    const dir = path.join(EXPORT_DIR, date);
+    fs.mkdirSync(dir, { recursive: true });
+    const tag = `${cfg.sejour?.slug || 'sejour'}-${date}`;
+    const csv = path.join(dir, `comptes-${tag}.csv`), js = path.join(dir, `etat-${tag}.json`);
+    fs.writeFileSync(csv, '\ufeff' + toCSV(state, users).replace(/\n/g, '\r\n') + '\r\n');
+    const bal = balances(state, users);
+    fs.writeFileSync(js, JSON.stringify({
+      exportedAt: new Date().toISOString(), version: VERSION, sejour: settings.sejour,
+      users: users.map(({ id, name, emoji, from, until }) => ({ id, name, emoji, from, until })),
+      soldes: bal, remboursements: settlements(bal), lignes: ledger(state), state: publicState()
+    }, null, 1));
+    meta.exportDone = date; meta.exportLast = { date, at: Date.now(), dir }; save();
+    const keep = cfg.exportKeepDays || 60;
+    const limit = parisNow(Date.now() - keep * 86400e3).date;
+    for (const d of fs.readdirSync(EXPORT_DIR)) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d < limit) fs.rmSync(path.join(EXPORT_DIR, d), { recursive: true, force: true });
+    log('export quotidien', dir);
+    return dir;
+  } catch (e) { log('export quotidien', e.message); return null; }
+}
+setTimeout(dailyExport, 10e3);
+setInterval(dailyExport, 60e3);
 
 // Push de 8 h (iPhone). Les Android programment leur notif locale eux-mêmes.
 setInterval(() => {
