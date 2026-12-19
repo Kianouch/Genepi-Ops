@@ -13,6 +13,7 @@ import { unlockedMap, allAchievements } from '../shared/achievements.js';
 import { openStore, KEEP_MS, participantsOf } from './store.js';
 import { createWebcams } from './webcam.js';
 import { createPistes } from './pistes.js';
+import { createTricount } from './tricount.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -174,7 +175,7 @@ function commit(op, fromUser) {
   save();
   broadcast({ type: 'op', ...entry });
   if (fromUser !== undefined) audit('op', fromUser || 'serveur', opSummary(op));
-  if (/^(expense|tournee)\./.test(op.type)) writeComptes();
+  if (/^(expense|tournee)\./.test(op.type)) { writeComptes(); if (fromUser !== undefined) tricountSoon(); }
   scheduleAchievements(); // les achievements perso portent aussi sur dépenses, moments, RDV, SOS
   if (NOTIFY_TYPES.has(op.type)) {
     const n = notifText(op);
@@ -189,6 +190,7 @@ function commit(op, fromUser) {
 function resetData(parts, by) {
   const ts = Date.now();
   commit({ opId: `reset-${ts}`, type: 'admin.reset', data: { parts, by, ts } }, by);
+  if (tricount.enabled) { const n = tricount.forgetMissing(meta, new Set(ledger(state).map((r) => r.id))); if (n) log(`Tricount : ${n} ligne(s) oubliée(s) par la remise à zéro (rien d'effacé dans Tricount)`); }
   if (parts.includes('ski')) {
     positions = {};
     meta.statsArchive = {};
@@ -246,6 +248,26 @@ function writeComptes() {
   }, 300);
 }
 writeComptes();
+
+// ---------- Synchro Tricount (1.14, API non officielle : voir server/tricount.js et le README) ----------
+const tricount = createTricount({ cfg, dataDir: DATA, log });
+const tricountPublic = () => tricount.enabled ? { lastRun: meta.tricount?.lastRun || null, ok: meta.tricount?.ok ?? null, linked: Object.keys(meta.tricount?.links || {}) } : null;
+async function tricountSync(opts) {
+  const r = await tricount.sync({ getState: () => state, users, ledger, meta: () => meta, commit: (op) => { if (commit(op)) audit('op', 'tricount', opSummary(op)); }, save }, opts);
+  broadcast({ type: 'tricount', tricount: tricountPublic() });
+  return r;
+}
+let tricountTimer = null;
+function tricountSoon() { // une dépense saisie part dans Tricount ~10 s plus tard (le temps de grouper une rafale)
+  if (!tricount.enabled) return;
+  clearTimeout(tricountTimer);
+  tricountTimer = setTimeout(tricountSync, 10e3);
+}
+if (tricount.enabled) {
+  setTimeout(tricountSync, 15e3);
+  setInterval(tricountSync, tricount.pollMs);
+  log(`Tricount : synchro toutes les ${tricount.pollMs / 60e3} min`);
+}
 
 // ---------- Admin : journal des actions et activité des téléphones ----------
 const STARTED = Date.now();
@@ -326,6 +348,7 @@ function adminInfo() {
     globalLockUntil: globalUntil > now ? globalUntil : null,
     autoupdate: lastAutoUpdate(),
     export: meta.exportLast || null,
+    tricount: tricount.status(meta),
     pistes: (({ source, updated, error, lifts, trails }) => ({ source, updated, error, lifts: lifts.length, trails: trails.length }))(pistes.info(parisNow().date)),
     audit: auditLog.slice(-400).reverse()
   };
@@ -500,6 +523,14 @@ const server = http.createServer(async (req, res) => {
           const dir = dailyExport(true);
           return dir ? send(res, 200, { ok: true, dir }) : send(res, 500, { error: 'export raté, voir les logs' });
         }
+        if (p === '/api/admin/tricount' && req.method === 'POST') {
+          if (!tricount.enabled) return send(res, 400, { error: 'Tricount pas configuré' });
+          const { action = 'sync' } = await json(req);
+          if (action === 'dismiss') { tricount.dismissDeletes(meta); save(); audit('admin', me, 'Tricount : suppressions en masse refusées'); }
+          if (action === 'confirm') audit('admin', me, 'Tricount : suppressions en masse validées');
+          await tricountSync({ confirmDeletes: action === 'confirm' });
+          return send(res, 200, { ok: true, tricount: tricount.status(meta) });
+        }
         if (p === '/api/admin/reset' && req.method === 'POST') {
           const { parts = [] } = await json(req);
           const ok = parts.filter((x) => ['ski', 'genepi', 'comptes', 'moments'].includes(x));
@@ -511,7 +542,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (p === '/api/state') {
-        return send(res, 200, { state: publicState(), positions: lastPositions(), users: users.map(({ code, ...u }) => u), settings: { ...settings, plan: { ...settings.plan, available: fs.existsSync(PLAN_IMG), v: planVersion() } }, me, pushOn: (pushSubs[me] || []).some((x) => /push\.apple\.com/.test(x.endpoint)) /* web app iPhone abonnée : l'appli native se tait */, nativeSeen: meta.nativeSeen || {}, nativePlat: meta.nativePlat || {}, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now() });
+        return send(res, 200, { state: publicState(), positions: lastPositions(), users: users.map(({ code, ...u }) => u), settings: { ...settings, plan: { ...settings.plan, available: fs.existsSync(PLAN_IMG), v: planVersion() } }, me, pushOn: (pushSubs[me] || []).some((x) => /push\.apple\.com/.test(x.endpoint)) /* web app iPhone abonnée : l'appli native se tait */, nativeSeen: meta.nativeSeen || {}, nativePlat: meta.nativePlat || {}, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now(), tricount: tricountPublic() });
       }
       if (p === '/api/montre') return send(res, 200, montreInfo(me));
       if (p === '/api/ops' && req.method === 'POST') {

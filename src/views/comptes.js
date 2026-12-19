@@ -47,6 +47,7 @@ export function update() {
       }),
       st.length ? h('div', { class: 'settle' }, ...st.map((s) => h('div', {}, `👉 ${nameOf(s.from)} doit ${euros(s.amount)} à ${nameOf(s.to)}`))) : h('small', {}, 'Tout le monde est quitte. Champagne (ou Génépi).'),
       h('button', { class: 'btn ghost', onclick: exportCSV }, icon('share', 18), 'Exporter le tableau')),
+    tcLine(),
     h('h3', {}, 'Dépenses'),
     ...Object.entries(byDate).map(([date, list]) => h('div', {},
       h('div', { class: 'day' }, dayLabel(date)),
@@ -54,7 +55,7 @@ export function update() {
         const cat = CATS.find((c) => c.id === r.cat);
         return h('div', { class: 'item', onclick: () => details(r) },
           h('span', { class: 'emoji' }, cat?.emoji || '🧾'),
-          h('div', { class: 'grow' }, h('b', {}, r.label || cat?.label || r.cat), h('small', {}, `${nameOf(r.payer)} pour ${r.nights ? 'tous, au prorata des nuits' : r.for.length === users.length ? 'tous' : r.for.map(nameOf).join(', ')}`)),
+          h('div', { class: 'grow' }, h('b', {}, r.label || cat?.label || r.cat, tcBadge(r)), h('small', {}, `${nameOf(r.payer)} ${r.transfer ? 'rembourse' : 'pour'} ${r.nights ? 'tous, au prorata des nuits' : r.for.length === users.length ? 'tous' : r.for.map(nameOf).join(', ')}`)),
           h('b', {}, euros(r.amount)));
       }))))
   );
@@ -121,11 +122,31 @@ export function addExpense(preset = {}) {
   });
 }
 
+// Tricount (1.14) : petite pastille sur les lignes venues de Tricount ou déjà envoyées, et l'état de la synchro.
+function tcBadge(r) {
+  const t = store.tricount;
+  if (!t) return null;
+  if (r.source === 'tricount') return h('span', { class: 'tc-badge', title: 'Saisie dans Tricount' }, 'Tricount');
+  if ((t.linked || []).includes(r.id)) return h('span', { class: 'tc-badge sent', title: 'Envoyée dans Tricount' }, '✓ Tricount');
+  return null;
+}
+function tcLine() {
+  const t = store.tricount;
+  if (!t) return null;
+  const min = t.lastRun ? Math.max(0, Math.round((serverNow() - t.lastRun) / 60000)) : null;
+  return h('p', { class: 'muted tc-line' }, t.lastRun
+    ? `${t.ok === false ? '⚠️' : '🔄'} Synchro Tricount ${min < 1 ? "à l'instant" : `il y a ${min} min`}${t.ok === false ? ' : à vérifier (admin)' : ''}`
+    : '🔄 Synchro Tricount : bientôt');
+}
+
 function details(r) {
   const cat = CATS.find((c) => c.id === r.cat);
   sheet(r.label || cat?.label || 'Dépense', (close) => h('div', {},
     h('p', {}, `${euros(r.amount)} · ${cat?.emoji || ''} ${cat?.label || r.cat} · ${dayLabel(r.date)}`),
-    r.nights
+    r.source === 'tricount' ? h('p', { class: 'muted' }, 'Saisie dans Tricount : modifie-la ou supprime-la là-bas, ou ici (la synchro suit).') : null,
+    r.shares
+      ? h('div', {}, h('p', {}, `Payé par ${nameOf(r.payer)} :`), ...Object.entries(r.shares).filter(([, v]) => v > 0).map(([id, v]) => h('div', { class: 'row' }, h('span', { class: 'grow' }, nameOf(id)), h('b', {}, euros(v)))))
+      : r.nights
       ? h('div', {}, h('p', {}, `Payé par ${nameOf(r.payer)}, au prorata des nuits :`), ...r.for.map((id) => h('div', { class: 'row' }, h('span', { class: 'grow' }, `${nameOf(id)} · ${r.nights[id]} nuit${r.nights[id] > 1 ? 's' : ''}${r.stays?.[id] ? ` (${dayLabel(r.stays[id][0])} → ${dayLabel(r.stays[id][1])})` : ''}`), h('b', {}, euros(shareOf(r, id))))))
       : h('p', {}, `Payé par ${nameOf(r.payer)}, pour ${r.for.map(nameOf).join(', ')} (${euros(r.amount / r.for.length)} chacun)`),
     r.kind === 'expense'

@@ -44,12 +44,13 @@
 3. [Architecture](#architecture)
 4. [Installer le serveur](#installer-le-serveur)
 5. [Configuration du serveur](#configuration-du-serveur)
-6. [Compiler et publier l'APK](#compiler-et-publier-lapk)
-7. [Développement local](#développement-local)
-8. [Logs et débogage](#logs-et-débogage)
-9. [Vie privée et sécurité](#vie-privée-et-sécurité)
-10. [Arborescence](#arborescence)
-11. [Changelog](#changelog)
+6. [Synchro Tricount (API non officielle)](#synchro-tricount-api-non-officielle)
+7. [Compiler et publier l'APK](#compiler-et-publier-lapk)
+8. [Développement local](#développement-local)
+9. [Logs et débogage](#logs-et-débogage)
+10. [Vie privée et sécurité](#vie-privée-et-sécurité)
+11. [Arborescence](#arborescence)
+12. [Changelog](#changelog)
 
 ---
 
@@ -295,6 +296,7 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `pistes` | Onglet Pistes, tout est facultatif : `{ station, bulletinUrl, mapId, liveUrl, periods }`. `periods` remplace les horaires de la station : `[{ from, until, open, close, gondolaUp, gondolaDown }]` (dates AAAA-MM-JJ, heures HH:MM). `mapId` = identifiant de la carte interactive Lumiplay, si on le connaît (sinon le bulletin suffit) |
 | `webcams` | Caméras de l'onglet Webcam (`[{ id, name, alt, page, history }]`, `page` = page Skaping de la caméra). Par défaut : les 4 caméras de Valfréjus, Punta Bagna avec historique |
 | `comptesCsv` | Chemin du tableur des comptes tenu à jour (par défaut `data/comptes.csv`) |
+| `tricount` | Synchro avec un groupe Tricount : `{ link, members, pollSec, userAgent, enabled }`. `link` = lien de partage du groupe (**seulement ici, jamais dans le dépôt**), `members` = `{ "<id du compte>": "<nom dans Tricount>" }` si les noms diffèrent, `pollSec` = intervalle (300 s par défaut). Voir « Synchro Tricount » |
 
 ### Achievements perso (`customAchievements`)
 
@@ -318,6 +320,43 @@ Les private jokes n'ont rien à faire dans un dépôt public : on les décrit da
 | `agg` | `count` (défaut), `sum` (montant), `maxPerDay`, `days` (jours distincts) |
 
 Changer le `code` d'un pote déconnecte l'appareil qui l'utilisait. Après une modification : `systemctl restart genepi-ops`.
+
+---
+
+## Synchro Tricount (API non officielle)
+
+> ⚠️ **Tricount n'a pas d'API publique.** Cette synchro utilise l'API **privée** de l'appli Android Tricount (bunq), trouvée par rétro-ingénierie et documentée par d'autres projets open source. Elle n'est ni officielle ni garantie : bunq peut la changer ou la couper du jour au lendemain. Dans ce cas la synchro s'arrête proprement (erreur visible dans l'admin), l'appli continue de compter toute seule et l'export quotidien de 6 h reste là.
+
+**Projets à suivre** (c'est là qu'on verra en premier si l'API bouge) :
+
+- [elrandar/tricount-api](https://github.com/elrandar/tricount-api) : client Python complet (lecture **et** écriture), rétro-ingénierie de l'appli Android, avec un test automatique quotidien de l'API ([documentation](https://elrandar.github.io/tricount-api/), [versions](https://github.com/elrandar/tricount-api/releases), paquet PyPI `tricount-api`). C'est la base principale de `server/tricount.js` : connexion, format des entrées, création, modification, suppression.
+- [wenceslas-sanchez/tricount-extractor](https://github.com/wenceslas-sanchez/tricount-extractor) : extracteur en lecture seule (export d'un groupe), même API.
+
+**Ce que fait le serveur** (`server/tricount.js`) :
+
+- **Tricount est la caisse.** Toutes les 5 min (et ~10 s après chaque dépense saisie), le serveur réconcilie les deux côtés :
+  - une dépense ou une **tournée payée** saisie dans l'appli est **créée dans Tricount** (parts au centime près, loyer au prorata des nuits compris) ;
+  - une dépense saisie ou **modifiée dans Tricount** arrive dans l'appli avec ses **parts exactes** (pastille « Tricount ») ;
+  - une **suppression** d'un côté est répercutée de l'autre.
+  - En cas de modification des deux côtés : Tricount gagne pour les dépenses, l'appli gagne pour les tournées (prix et buveurs se règlent dans l'onglet Génépi).
+- **Sécurités** :
+  - **Zéro doublon** : chaque ligne de l'appli reçoit un identifiant Tricount (UUID) dérivé de son id. Si le serveur plante entre l'envoi et l'enregistrement, la synchro suivante retrouve l'entrée au lieu d'en créer une deuxième. Une ligne = une entrée, vérifié à chaque passage.
+  - **Doublons probables** dans Tricount (même jour, montant, payeur et libellé) signalés dans l'admin, jamais supprimés automatiquement.
+  - **Suppressions en masse bloquées** : plus de 2 suppressions dans un même passage, rien n'est supprimé tant que l'admin n'a pas choisi « Valider » ou « Tout garder ».
+  - **Contrôle d'intégrité** après chaque passage : Tricount est relu et le **solde de chacun doit être identique au centime** des deux côtés, sinon ⚠️ dans l'admin et sur l'onglet Comptes.
+  - **Remise à zéro** de l'appli : rien n'est effacé dans Tricount, les entrées déjà envoyées y restent et ne reviennent pas dans l'appli.
+  - Membres Tricount non reconnus, autre devise, entrées d'argent : ligne mise de côté et signalée, jamais devinée.
+- Le serveur rejoint le groupe avec son lien comme un téléphone de plus, sous un « appareil » à lui. Sa clé et sa session sont dans `data/tricount-auth.json` (privé, hors dépôt).
+
+**Brancher un groupe** : dans `server/config.json` sur le serveur (jamais dans le dépôt) :
+
+```json
+"tricount": { "link": "https://tricount.com/<jeton du groupe>", "members": { "<id du compte>": "<nom dans Tricount>" } }
+```
+
+puis `systemctl restart genepi-ops`. Les comptes sont reliés aux membres Tricount par leur nom (sans accents ni majuscules) ; `members` ne sert que si les noms diffèrent. Changer de `link` = repartir de zéro avec le nouveau groupe.
+
+**Si ça casse** : l'admin affiche l'erreur. Une erreur « Please update your app » veut dire que bunq refuse la version d'appli simulée : mettre à jour `tricount.userAgent` (format `com.bunq.tricount.android:RELEASE:<version>:<build>:ANDROID:13:C`, voir le projet tricount-api qui suit les versions) puis redémarrer. Pour couper la synchro sans perdre la config : `"enabled": false`.
 
 ---
 
@@ -367,6 +406,7 @@ Android : `npm run sync` puis ouvrir `android/` dans Android Studio. Capacitor 9
 - Photos servies uniquement aux connectés.
 - HTTPS de bout en bout (Cloudflare + certificat d'origine).
 - Aucune donnée perso ni clé dans ce dépôt public.
+- Le lien du groupe Tricount ne vit que dans la config du serveur ; le serveur seul parle à Tricount (API non officielle, voir plus haut).
 
 ---
 
@@ -375,7 +415,7 @@ Android : `npm run sync` puis ouvrir `android/` dans Android Studio. Capacitor 9
 ```
 src/            interface (main.js, api.js, native.js, log.js, ui.js, views/)
 shared/         réducteur et calculs communs téléphone/serveur
-server/         serveur Node (server.js, store.js pour le stockage, migrate-to-mariadb.js, gen-config.js)
+server/         serveur Node (server.js, store.js pour le stockage, tricount.js pour la synchro Tricount, migrate-to-mariadb.js, gen-config.js)
 public/         icônes, manifeste, service worker
 android/        projet Capacitor Android
 wear/           appli montre Wear OS (Java, projet Gradle à part)
@@ -388,6 +428,13 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
+
+### 1.14 — 19 décembre 2026 à 10 h 46
+- 🧾 **Synchro Tricount dans les deux sens** : Tricount devient la caisse. Les dépenses et tournées payées saisies dans l'appli sont créées dans Tricount, celles saisies ou modifiées dans Tricount arrivent dans l'appli avec leurs parts exactes, les suppressions suivent des deux côtés. Toutes les 5 min, et ~10 s après une saisie.
+- ⚠️ Repose sur l'**API non officielle** de l'appli Android Tricount, trouvée par d'autres ([elrandar/tricount-api](https://github.com/elrandar/tricount-api), [wenceslas-sanchez/tricount-extractor](https://github.com/wenceslas-sanchez/tricount-extractor)) : voir la section « Synchro Tricount ».
+- Sécurités : zéro doublon (identifiant Tricount dérivé de chaque ligne, retrouvé même après un plantage), doublons probables signalés, suppressions en masse bloquées jusqu'à validation, soldes comparés au centime après chaque passage, remise à zéro sans effet sur Tricount.
+- Comptes : pastille « Tricount » sur les lignes venues de Tricount, « ✓ Tricount » sur celles envoyées, état de la synchro sous les soldes. Les parts exactes de Tricount sont respectées dans les soldes et l'export CSV.
+- Admin : bloc Tricount (dernière synchro, intégrité, alertes, « Synchroniser maintenant », suppressions à valider).
 
 ### 1.13 — 19 décembre 2026 à 10 h 05
 - 💾 **Export quotidien des comptes à 6 h** (heure de Paris) sur le serveur : `data/exports/AAAA-MM-JJ/` avec `comptes-<séjour>-<date>.csv` (s'ouvre dans Excel) et `etat-<séjour>-<date>.json` (soldes, remboursements, toutes les lignes et tout l'état partagé). Rattrapé au démarrage si le serveur était éteint à 6 h, 60 jours gardés (`exportDir`, `exportKeepDays`). Tricount ne sait pas importer de fichier (seulement un groupe Splitwise) : c'est une copie de secours lisible sans l'appli ni la base.

@@ -125,7 +125,7 @@ export async function refresh() {
   const state = Object.assign(emptyState(), j.state);
   for (const op of queue) apply(state, op); // ce qui n'est pas encore parti reste visible
   if (lastNotified > j.state.seq) { lastNotified = j.state.seq; LS.set('lastNotified', lastNotified); }
-  Object.assign(store, { state, positions: j.positions, users: j.users, settings: j.settings, me: j.me, pushOn: !!j.pushOn, nativeSeen: j.nativeSeen || {}, nativePlat: j.nativePlat || {}, bulletin: j.bulletin, vapidPublicKey: j.vapidPublicKey, serverVersion: j.version });
+  Object.assign(store, { state, positions: j.positions, users: j.users, settings: j.settings, me: j.me, pushOn: !!j.pushOn, nativeSeen: j.nativeSeen || {}, nativePlat: j.nativePlat || {}, bulletin: j.bulletin, vapidPublicKey: j.vapidPublicKey, serverVersion: j.version, tricount: j.tricount || null });
   if (!store.offset) store.offset = j.serverTime - Date.now();
   markSync();
   changed();
@@ -157,6 +157,8 @@ export function connect() {
       store.positions[m.user] = m.p; changed();
     } else if (m.type === 'positions.reset') {
       store.positions = {}; changed();
+    } else if (m.type === 'tricount') {
+      store.tricount = m.tricount; changed();
     } else if (m.type === 'bulletin') {
       store.bulletin = m.bulletin; changed();
     } else if (m.type === 'time') {

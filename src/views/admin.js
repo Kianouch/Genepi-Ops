@@ -34,6 +34,7 @@ export function openAdmin() {
       h('p', {}, d.autoupdate ? `🤖 Mise à jour auto : ${d.autoupdate}` : '🤖 Mise à jour auto : pas encore servi (webhook GitHub)'),
       h('p', {}, d.export ? `💾 Export des comptes : ${d.export.date} à ${hhmm(d.export.at)} (${d.export.dir})` : '💾 Export des comptes : pas encore fait (tous les jours à 6 h)'),
       h('button', { class: 'btn small', onclick: async () => { try { const r = await req('/api/admin/export', { method: 'POST', body: {} }); toast('Exporté dans ' + r.dir); load(); } catch (e) { toast('❌ ' + e.message); } } }, '💾 Exporter maintenant'),
+      tricountBlock(d.tricount, load),
       d.pistes && h('p', {}, d.pistes.error && !d.pistes.updated ? `⛷️ État des pistes : ⚠️ ${d.pistes.error}` : d.pistes.updated ? `⛷️ État des pistes : ${d.pistes.lifts} remontées, ${d.pistes.trails} pistes (${d.pistes.source === 'lumiplay' ? 'carte interactive' : 'bulletin'}, ${hhmm(d.pistes.updated)})${d.pistes.error ? ` · ⚠️ ${d.pistes.error}` : ''}` : '⛷️ État des pistes : pas encore récupéré'),
       s.storage && h('p', {}, s.storage === 'mariadb' ? `🗄️ MariaDB · séjour « ${s.sejour} »${s.pendingWrites ? ` · ⚠️ ${s.pendingWrites} écriture(s) en attente (base injoignable ?)` : ''}` : '🗄️ Fichier state.json (pas de base configurée)'),
       h('p', { class: 'muted' }, `${s.wsTotal} connexion(s) temps réel · op n°${s.seq} · photos ${d.data.photos.files} (${mo(d.data.photos.bytes)}) · données ${mo(d.data.data.bytes)}`),
@@ -64,6 +65,34 @@ export function openAdmin() {
   load();
 }
 
+// Synchro Tricount (1.14) : état, contrôle d'intégrité, suppressions en masse à valider.
+function tricountBlock(t, reload) {
+  if (!t || !t.configured) return h('p', { class: 'muted' }, '🧾 Tricount : pas branché (tricount.link dans la config du serveur)');
+  const r = t.report || {};
+  const act = (action, msg) => async () => {
+    try { await req('/api/admin/tricount', { method: 'POST', body: { action } }); toast(msg); reload(); } catch (e) { toast('❌ ' + e.message); }
+  };
+  const P = t.pendingDeletes;
+  return h('div', { class: 'card' },
+    h('b', {}, `🧾 Tricount${r.group ? ` · « ${r.group.title} »` : ''}`),
+    h('p', {}, t.error ? `❌ ${t.error}` : t.lastRun ? `${t.ok ? '✅' : '⚠️'} Dernière synchro ${ago(t.lastRun)} · ${t.links} ligne(s) liée(s) · soldes ${r.integrity === 'ok' ? 'identiques au centime' : r.integrity === 'écart' ? 'DIFFÉRENTS' : '?'}` : 'Pas encore synchronisé'),
+    r.at && h('small', { style: { display: 'block' } }, `Dernier passage : ${r.imported || 0} importée(s), ${r.created || 0} envoyée(s), ${(r.updatedLocal || 0) + (r.updatedRemote || 0)} modifiée(s), ${(r.deletedLocal || 0) + (r.deletedRemote || 0)} supprimée(s)`),
+    t.forgotten ? h('small', { style: { display: 'block' } }, `${t.forgotten} entrée(s) Tricount laissées de côté depuis la remise à zéro`) : null,
+    t.ignored ? h('small', { style: { display: 'block' } }, `${t.ignored} ligne(s) de l'appli gardées hors Tricount`) : null,
+    r.unknownMembers?.length ? h('small', { style: { display: 'block' } }, `Membres Tricount sans compte appli : ${r.unknownMembers.join(', ')}`) : null,
+    ...(r.duplicates || []).map((x) => h('small', { style: { display: 'block' } }, `👯 Doublon possible dans Tricount : ${x}`)),
+    ...(r.skipped || []).map((x) => h('small', { style: { display: 'block' } }, `⏭️ Ignorée : ${x}`)),
+    ...(r.warnings || []).map((x) => h('small', { style: { display: 'block' } }, `⚠️ ${x}`)),
+    P && h('div', {},
+      h('p', {}, `🛑 ${P.local.length + P.remote.length} suppressions bloquées par sécurité :`),
+      P.remote.length ? h('small', { style: { display: 'block' } }, `À supprimer dans Tricount (effacées de l'appli) : ${P.remote.join(', ')}`) : null,
+      P.local.length ? h('small', { style: { display: 'block' } }, `À supprimer dans l'appli (effacées de Tricount) : ${P.local.join(', ')}`) : null,
+      h('div', { class: 'row' },
+        h('button', { class: 'btn small danger', onclick: act('confirm', 'Suppressions faites') }, 'Valider'),
+        h('button', { class: 'btn small', onclick: act('dismiss', 'Rien supprimé, tout est gardé') }, 'Tout garder'))),
+    h('button', { class: 'btn small', onclick: act('sync', 'Synchro faite') }, '🔄 Synchroniser maintenant'));
+}
+
 // Remise à zéro avant le vrai séjour : on choisit quoi vider, puis on confirme en touchant deux fois.
 const RESET_PARTS = [
   ['ski', 'Stats de ski et positions', 'Classements, distances, vitesses, traces du radar'],
@@ -85,6 +114,7 @@ function openReset(after) {
     return h('div', {},
       h('p', {}, 'À faire le jour du départ, une fois les tests finis. Ça vaut pour les 3 téléphones et ça ne se défait pas.'),
       ...RESET_PARTS.map(([id, t, sub], i) => h('label', { class: 'reset-opt' }, boxes[i], h('div', {}, h('b', {}, t), sub ? h('small', { style: { display: 'block' } }, sub) : null))),
+      store.tricount ? h('p', { class: 'muted' }, "Tricount est branché : rien n'est effacé dans Tricount. Les lignes déjà envoyées y restent (efface-les à la main dans Tricount si besoin) et ne reviennent pas dans l'appli.") : null,
       h('p', { class: 'muted' }, 'Restent : les comptes et codes, le calage du plan et des bars, les achievements perso (ils repartent de zéro avec les données).'),
       go);
   });

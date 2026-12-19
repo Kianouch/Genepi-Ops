@@ -45,8 +45,10 @@ export function balances(state, users) {
   return bal;
 }
 
-// Part d'une personne dans une ligne : au prorata des nuits si la dépense en porte (loyer), sinon à parts égales.
+// Part d'une personne dans une ligne : montant exact si la dépense en porte (venue de Tricount), au prorata des
+// nuits (loyer), sinon à parts égales.
 export function shareOf(r, id) {
+  if (r.shares) return Number(r.shares[id] || 0);
   const who = r.for || [];
   if (!who.includes(id)) return 0;
   if (r.nights) {
@@ -135,7 +137,7 @@ export function toCSV(state, users) {
   const name = (id) => users.find((u) => u.id === id)?.name || id;
   const lines = [['Date', 'Libellé', 'Catégorie', 'Montant', 'Payé par', 'Pour'].join(';')];
   for (const r of ledger(state)) {
-    lines.push([r.date, (r.label || '').replace(/;/g, ','), r.cat, r.amount.toFixed(2).replace('.', ','), name(r.payer), (r.for || []).map((id) => (r.nights ? `${name(id)} (${r.nights[id] || 0} nuit${r.nights[id] > 1 ? 's' : ''})` : name(id))).join(' + ')].join(';'));
+    lines.push([r.date, (r.label || '').replace(/;/g, ','), r.cat, r.amount.toFixed(2).replace('.', ','), name(r.payer), (r.for || []).map((id) => (r.shares ? `${name(id)} (${Number(r.shares[id] || 0).toFixed(2).replace('.', ',')})` : r.nights ? `${name(id)} (${r.nights[id] || 0} nuit${r.nights[id] > 1 ? 's' : ''})` : name(id))).join(' + ')].join(';'));
   }
   lines.push('');
   const bal = balances(state, users);

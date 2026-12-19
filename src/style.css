@@ -390,3 +390,8 @@ body.sun .lift-cd.green { background: #0b7a3b; } body.sun .lift-cd.orange { back
 /* Remise à zéro (admin) */
 .reset-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; }
 .reset-opt input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }
+
+/* Tricount (1.14) */
+.tc-badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; vertical-align: 2px; background: var(--primary-soft); color: var(--on-primary-soft); }
+.tc-badge.sent { background: transparent; color: var(--muted); border: 1px solid var(--line-strong); }
+.tc-line { margin: 10px 4px 0; font-size: 13.5px; }
