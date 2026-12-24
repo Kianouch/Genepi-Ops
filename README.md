@@ -58,13 +58,15 @@
 
 | Onglet | Ce qu'il fait |
 |---|---|
-| 🗺️ **Radar** | **Classement du jour** (km, dénivelé, altitude max, temps de ski, estimés depuis les points du radar). Position de chacun sur la carte (OpenTopoMap + pistes OpenSnowMap) avec l'heure de la dernière mise à jour et la distance. Bouton **RDV** (lieu + heure, notifié aux autres). Bouton **⭐ Moment épique**. Partage coupé automatiquement hors heures de ski et à l'appart, ou à la main. |
+| 🗺️ **Radar** | **Classement du jour** (km, dénivelé, altitude max, temps de ski, estimés depuis les points du radar, ou depuis une **trace importée** de Strava, Garmin, Google Maps… : voir « Importer une trace »). Position de chacun sur la carte (OpenTopoMap + pistes OpenSnowMap) avec l'heure de la dernière mise à jour et la distance. Bouton **RDV** (lieu + heure, notifié aux autres). Bouton **⭐ Moment épique**. Partage coupé automatiquement hors heures de ski et à l'appart, ou à la main. |
 | 💶 **Comptes** | Ajout d'une dépense en quelques taps (montant, catégorie, qui paie, pour qui). Partage au prorata des jours de présence. Jauges bouffe (30 €/jour/pers.) et bar + Génépi (60 €/jour/pers.), du jour et du séjour. Soldes et « qui doit quoi ». Loyer partagé au prorata des nuits de chacun (dates d'arrivée et de départ demandées à la saisie). Export CSV. |
 | 🥃 **Génépi** | Compteur de tournées (qui a payé, combien, shots bus), qui est en retard, badges **Mécène**, **Pique-assiette**, **Foie d'acier**, et des **achievements secrets** (animation + notif au déblocage). Types de tournée : 🥃 Génépi, 🍺 Fart, 🍻 Bière (bar détecté par GPS). Bouton **Tournée !** : compte à rebours synchronisé sur tous les téléphones, photo automatique au même instant, **triptyque** avec numéro, date, heure et payeur, à partager. |
 | ☀️ **Météo** (bulletin) | Météo sommet (~2 700 m) et village (1 550 m) : température, ciel, vent, hauteur de neige, neige fraîche, isotherme 0 °C, prévisions à 3 jours (Open-Meteo). Risque d'avalanche du jour noté par la bande, lien vers le bulletin officiel, webcam, pistes ouvertes. Notification à 8 h, qui ouvre l'onglet Webcam. |
 | 🚡 **Pistes** | **Compte à rebours avant la dernière montée de la télécabine** tout en haut, en **vert** (plus d'1 h, large), **orange** (20 min à 1 h, rapproche-toi) ou **rouge** (moins de 20 min, fonce), à la seconde près sous l'heure ; puis fermeture des remontées et dernière descente. Horaires officiels de la station (19/12 au 06/02 : 9 h – 16 h 15, dernière montée 16 h, dernière descente 16 h 30 ; 07/02 au 09/04 : 9 h – 16 h 45, 16 h 30, 17 h). Ensuite l'état de chaque remontée et piste (ouvert, fermé, prévu, horaires), lu par le serveur sur le bulletin Lumiplan de Valfréjus toutes les 10 min (7 h à 19 h), et un lien vers le plan des pistes en direct. |
 | 📷 **Webcam** | Webcam Skaping de **Punta Bagna** (2 737 m) : dernière photo en grand (le panorama défile du doigt, plein écran au toucher), curseur pour revoir les photos du jour et de la veille, autres caméras de Valfréjus (Plateau d'Arrondaz, Petit Vallon, départ télécabine), lien vers le direct Skaping. Le serveur récupère les photos toutes les 10 min de 6 h à 21 h. La notif météo de 8 h ouvre cet onglet. |
 | ⋯ **Plus** | **SOS** et numéros d'urgence, moments épiques (pour retrouver les rushes GoPro). **Réglages** dans une page à part (apparence, partage de position, notifications, mises à jour, logs, serveur, compte) et **Admin** (écran admin, calage du plan, bars). |
+
+**Importer une trace** (Radar › Classement du jour › 📥) : chacun peut envoyer le fichier d'une journée enregistrée par une autre appli. Le serveur en tire les mêmes stats que le radar, jour par jour, et elles remplacent celles du radar pour cette personne quand elles en disent plus (plus de km). Formats lus : **GPX** (Strava, Slopes, Komoot, OsmAnd…), **TCX** et **FIT** (Garmin, Coros, Suunto, Polar, Wahoo), **KML** (traces horodatées), **Timeline Google Maps** (export du téléphone `Timeline.json`, export iPhone, ou ancien Takeout `Records.json`), compressés en `.gz` ou non. Seuls les jours du séjour sont gardés (une Timeline couvre des années), et seulement les points du domaine skiable s'il y en a. Les points sont ramenés à un toutes les 15 s, le rythme du radar, pour que les stats restent comparables. Pas de connexion directe à Strava : depuis fin 2024, son [contrat d'API](https://support.strava.com/hc/en-us/articles/31798729397773-API-Agreement-Update-How-Data-Appears-on-3rd-Party-Apps) interdit de montrer les données d'un utilisateur à d'autres, ce qui est le principe même du classement. API : `POST /api/import?name=<fichier>` (corps = le fichier), `DELETE /api/import?date=AAAA-MM-JJ`.
 
 **Apparence** : thème **jour / nuit** qui suit le réglage d'Android ou de l'iPhone, ou choisi à la main (Plus › Apparence, ou l'icône palette en haut), et mode **plein soleil** (contraste maximal, gros boutons pour les gants). Palette « station de ski » : bleu glacier, neige, ardoise, couleurs de pistes pour les états.
 
@@ -415,7 +417,7 @@ Android : `npm run sync` puis ouvrir `android/` dans Android Studio. Capacitor 9
 ```
 src/            interface (main.js, api.js, native.js, log.js, ui.js, views/)
 shared/         réducteur et calculs communs téléphone/serveur
-server/         serveur Node (server.js, store.js pour le stockage, tricount.js pour la synchro Tricount, migrate-to-mariadb.js, gen-config.js)
+server/         serveur Node (server.js, store.js pour le stockage, tricount.js pour la synchro Tricount, imports.js pour les traces importées, migrate-to-mariadb.js, gen-config.js)
 public/         icônes, manifeste, service worker
 android/        projet Capacitor Android
 wear/           appli montre Wear OS (Java, projet Gradle à part)
@@ -428,6 +430,11 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
+
+### 1.16 — 24 décembre 2026 à 19 h 22
+- 📥 **Importer une trace d'une autre appli** dans le classement du jour (Radar) : Strava, Garmin, Coros, Suunto, Polar, Google Maps Timeline, Slopes, Komoot… Formats GPX, TCX, FIT, KML et JSON Timeline, compressés ou non. Le serveur calcule km, dénivelé, altitude max et temps de ski jour par jour, et ces stats remplacent celles du radar quand elles en disent plus (pastille 📥 et nom de l'appli dans le tableau).
+- Mode d'emploi intégré pour récupérer le fichier de chaque appli. Seuls les jours du séjour et les points du domaine skiable sont gardés ; la remise à zéro « stats de ski » efface aussi les traces importées.
+- Pas de connexion directe à Strava : depuis fin 2024, son contrat d'API interdit d'afficher les données d'un utilisateur à d'autres personnes, donc pas de classement entre potes possible par ce chemin.
 
 ### 1.15 — 19 décembre 2026 à 12 h 49
 - 📰 **Quoi de neuf en haut de la fenêtre de mise à jour** (Android et iPhone) : les nouveautés de la version, tirées de ce Changelog, avant le bouton « Mettre à jour ».

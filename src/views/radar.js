@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { h, fill, sheet, toast, ago, hhmm, uid, chips } from '../ui.js';
+import { h, fill, sheet, toast, ago, hhmm, uid, chips, dayLabel } from '../ui.js';
 import { store, dispatch, nameOf, userOf, serverNow, req, authedUrl, LS, nativeActive, nativeName, pendingCount, pendingPhotos, flush, flushPhotos } from '../api.js';
 import { makeWarp, activePoints } from '../../shared/planwarp.js';
 import { addDays } from '../../shared/compute.js';
@@ -263,7 +263,41 @@ function renderStats() {
     })) : null,
     users.length ? h('table', { class: 'tbl' },
       h('tr', {}, h('th', {}, ''), h('th', {}, 'km*'), h('th', {}, 'D-'), h('th', {}, 'Alt. max'), h('th', {}, 'Ski')),
-      ...users.map((u) => { const x = st[u.id]; return h('tr', {}, h('td', {}, `${u.emoji} ${u.name}`), h('td', {}, String(x.km).replace('.', ',')), h('td', {}, x.descent ? `${x.descent} m` : '—'), h('td', {}, x.altMax != null ? `${Math.round(x.altMax)} m` : '—'), h('td', {}, hm(x.minutes))); })) : null,
-    h('small', { class: 'muted' }, 'Estimé à partir des points du radar (un toutes les 2 min) : ordre de grandeur, pas du Slopes. *km remontées comprises.')
+      ...users.map((u) => { const x = st[u.id]; return h('tr', {}, h('td', {}, `${u.emoji} ${u.name}`, x.source ? h('small', { style: { display: 'block' } }, `📥 ${x.source}`) : null), h('td', {}, String(x.km).replace('.', ',')), h('td', {}, x.descent ? `${x.descent} m` : '—'), h('td', {}, x.altMax != null ? `${Math.round(x.altMax)} m` : '—'), h('td', {}, hm(x.minutes))); })) : null,
+    h('small', { class: 'muted' }, 'Estimé à partir des points du radar, ou d\'une trace importée (📥) quand elle en dit plus. Ordre de grandeur, pas du Slopes. *km remontées comprises.'),
+    h('button', { class: 'btn ghost small', onclick: openImport }, '📥 Importer une trace (Strava, Garmin, Google Maps…)')
   );
+}
+
+// ---------- Import d'une trace d'une autre appli (1.16) ----------
+const IMPORT_HELP = [
+  ['Strava', "Sur strava.com (navigateur, version ordinateur) : ouvre l'activité, menu « … », « Exporter au format GPX » (pas possible depuis l'appli mobile)."],
+  ['Garmin, Coros, Suunto, Polar', "Garmin Connect : l'activité, roue dentée, « Exporter au format GPX » (ou « Exporter l'original », puis décompresse le .zip pour garder le .fit). Les autres : export GPX ou FIT depuis leur site."],
+  ['Google Maps', "Appli Maps : ta photo, « Vos données dans Maps » (ou Paramètres › Contenu personnel), « Exporter les données de Timeline ». Ça donne un fichier Timeline.json : seuls les jours du séjour sont gardés. Moins précis (un point toutes les quelques minutes)."],
+  ['Applis de ski et autres', "Toute appli qui exporte un fichier GPX, TCX, FIT ou KML (Slopes, Ski Tracks, Komoot, OsmAnd…)."]
+];
+function openImport() {
+  sheet('📥 Importer une trace', (close) => {
+    const out = h('div', {});
+    const input = h('input', { type: 'file', accept: '.gpx,.tcx,.fit,.kml,.json,.gz,application/gpx+xml,application/json', style: { display: 'none' }, onchange: async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      fill(out, h('p', { class: 'muted' }, `Lecture de ${f.name}…`));
+      try {
+        const r = await req('/api/import?name=' + encodeURIComponent(f.name), { method: 'POST', raw: f, headers: { 'Content-Type': 'application/octet-stream' } });
+        fill(out, h('p', {}, '✅ Importé :'), ...r.days.map((d) => h('div', { class: 'item' }, h('div', { class: 'grow' },
+          h('b', {}, `${dayLabel(d.date)} · ${d.source}`),
+          h('small', {}, `${String(d.km).replace('.', ',')} km · D- ${d.descent} m${d.altMax != null ? ` · alt. max ${Math.round(d.altMax)} m` : ''}${d.onDomain ? '' : ' · hors du domaine skiable'}`)))));
+        toast('Trace importée');
+        loadStats();
+      } catch (e) { fill(out, h('p', {}, '❌ ' + e.message)); }
+      input.value = '';
+    } });
+    return h('div', {},
+      h('p', {}, 'Ta journée a été mieux enregistrée par une autre appli ? Envoie son fichier : tes stats du jour (km, dénivelé, altitude max, temps de ski) seront calculées à partir de lui. Ça ne touche que tes stats, pas celles des potes.'),
+      h('button', { class: 'btn big', onclick: () => input.click() }, 'Choisir un fichier'), input, out,
+      h('h3', {}, 'Récupérer le fichier'),
+      ...IMPORT_HELP.map(([t, d]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('b', {}, t), h('small', {}, d)))),
+      h('p', { class: 'muted' }, "Pourquoi pas de connexion directe à Strava ? Depuis fin 2024, Strava interdit aux applis de montrer tes données à d'autres que toi : impossible pour un classement entre potes. Le fichier, lui, c'est toi qui le donnes."));
+  });
 }

@@ -14,6 +14,7 @@ import { openStore, KEEP_MS, participantsOf } from './store.js';
 import { createWebcams } from './webcam.js';
 import { createPistes } from './pistes.js';
 import { createTricount } from './tricount.js';
+import { parseTrack, thin } from './imports.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -194,6 +195,7 @@ function resetData(parts, by) {
   if (parts.includes('ski')) {
     positions = {};
     meta.statsArchive = {};
+    meta.imports = {};
     meta.alerted = {};
     broadcast({ type: 'positions.reset' });
   }
@@ -608,6 +610,17 @@ const server = http.createServer(async (req, res) => {
         if (!fp) return send(res, 404, { error: 'webcam inconnue' });
         return sendFile(res, fp, date ? 'private, max-age=604800' : 'private, no-cache', 'pas encore de photo');
       }
+      if (p === '/api/import' && req.method === 'POST') {
+        try {
+          const buf = await readBody(req, 60e6);
+          return send(res, 200, { ok: true, days: importTrack(me, buf, url.searchParams.get('name') || '') });
+        } catch (e) { return send(res, 400, { error: e.message }); }
+      }
+      if (p === '/api/import' && req.method === 'DELETE') {
+        const date = url.searchParams.get('date');
+        if (meta.imports?.[date]?.[me]) { delete meta.imports[date][me]; save(); audit('op', me, `trace importée retirée (${date})`); }
+        return send(res, 200, { ok: true });
+      }
       if (p === '/api/stats') {
         const date = url.searchParams.get('date') || parisNow().date;
         return send(res, 200, { date, stats: statsFor(date) });
@@ -675,6 +688,9 @@ setInterval(() => {
 // ---------- Stats de ski (gros grain, depuis les points du radar) ----------
 // Les positions ne vivent que 48 h : les journées passées sont archivées dans meta.statsArchive.
 function statsFor(date) {
+  return withImports(date, liveStatsFor(date));
+}
+function liveStatsFor(date) {
   const today = parisNow().date;
   if (date !== today && meta.statsArchive?.[date]) return meta.statsArchive[date];
   const res = {};
@@ -682,11 +698,49 @@ function statsFor(date) {
   if (date < today && Object.values(res).some((x) => x.points)) { (meta.statsArchive ||= {})[date] = res; save(); }
   return res;
 }
-// Archive la veille dès qu'on change de jour (et à chaque redémarrage).
+// Traces importées (1.16) : elles remplacent celles du radar pour la journée quand elles en disent plus.
+function withImports(date, res) {
+  const imp = meta.imports?.[date];
+  if (!imp) return res;
+  const out = { ...res };
+  for (const [u, x] of Object.entries(imp)) {
+    const live = res[u];
+    if (!live || live.points < 2 || x.stats.km >= live.km) out[u] = { ...x.stats, source: x.source };
+  }
+  return out;
+}
+
+// ---------- Import de traces (Strava, Garmin, Google Maps…, voir imports.js) ----------
+function importTrack(user, buf, name) {
+  const { source, points } = parseTrack(buf, name);
+  if (!points.length) throw new Error('aucun point horodaté dans ce fichier');
+  const g = settings.gps;
+  // Que les jours du séjour (une Timeline Google couvre des années), et sur le domaine skiable s'il y a des points
+  // dessus (sinon tout, pour pouvoir tester ailleurs avant le départ).
+  const days = {};
+  for (const p of points) { const d = parisNow(p.ts).date; if (d >= g.from && d <= g.until) (days[d] ||= []).push(p); }
+  if (!Object.keys(days).length) throw new Error(`rien entre le ${g.from} et le ${g.until} dans ce fichier (${points.length} points du ${parisNow(points[0].ts).date} au ${parisNow(points.at(-1).ts).date})`);
+  const dom = settings.domain, m = 0.02;
+  const onDom = (p) => p.lat > dom.minLat - m && p.lat < dom.maxLat + m && p.lon > dom.minLon - m && p.lon < dom.maxLon + m;
+  const done = [];
+  for (const [date, list] of Object.entries(days)) {
+    const ski = list.filter(onDom);
+    const pts = thin(ski.length ? ski : list);
+    const stats = skiStats(pts, settings.domain);
+    if (stats.points < 2) continue;
+    ((meta.imports ||= {})[date] ||= {})[user] = { stats, source, file: String(name || '').slice(0, 80), at: Date.now() };
+    done.push({ date, source, km: stats.km, descent: stats.descent, altMax: stats.altMax, minutes: stats.minutes, onDomain: ski.length > 0 });
+  }
+  if (!done.length) throw new Error('pas assez de points exploitables');
+  save();
+  audit('op', user, `trace importée (${source}) : ${done.map((d) => `${d.date} ${d.km} km`).join(', ')}`);
+  return done;
+}
+
 function archiveYesterday() {
   const d = new Date(Date.now() - 86400e3);
   const y = parisNow(d.getTime()).date;
-  if (!meta.statsArchive?.[y]) statsFor(y);
+  if (!meta.statsArchive?.[y]) liveStatsFor(y);
 }
 setInterval(archiveYesterday, 30 * 60e3);
 setTimeout(archiveYesterday, 5000);
