@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as webpush from 'web-push';
 import { emptyState, apply, NOTIFY_TYPES } from '../shared/reducer.js';
-import { parisNow, distM, toCSV, skiStats, balances, settlements, ledger } from '../shared/compute.js';
+import { parisNow, distM, toCSV, skiStats, balances, settlements, ledger, isPerson } from '../shared/compute.js';
 import { unlockedMap, allAchievements } from '../shared/achievements.js';
 import { openStore, KEEP_MS, participantsOf } from './store.js';
 import { createWebcams } from './webcam.js';
@@ -28,6 +28,8 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf
 fs.mkdirSync(PHOTOS, { recursive: true });
 
 const users = participantsOf(cfg); // participants du séjour courant : [{id,name,emoji,code,from,until}]
+// Les vraies personnes (sans la voiture, l'appart…) : comptes, Génépi, classements, Loto, Tricount, alertes.
+const people = users.filter(isPerson);
 const settings = {
   appart: cfg.appart || { lat: 45.2065, lon: 6.6528, radius: 200 },
   skiHours: cfg.skiHours || [8.5, 17.5],
@@ -38,20 +40,20 @@ const settings = {
   githubRepo: cfg.githubRepo || 'Kianouch/Genepi-Ops',
   achievementNames: cfg.achievementNames || {}, // renommages perso (id -> nom), hors dépôt
   customAchievements: cfg.customAchievements || [], // achievements perso (règles), hors dépôt
-  admins: cfg.admins || [users[0]?.id],
+  admins: cfg.admins || [people[0]?.id || users[0]?.id],
   sejour: { slug: cfg.sejour?.slug || null, name: cfg.sejour?.name || null }, // séjour courant (pour une future appli multi-séjours)
   // Loto Lose : tous les soirs vers 19 h au Celtic pendant le séjour (rappel à 18 h 45).
   loto: {
     from: cfg.lotoFrom || '2027-01-02',
-    until: cfg.lotoUntil || users.map((u) => u.until).filter(Boolean).sort().at(-1) || '2027-01-12',
+    until: cfg.lotoUntil || people.map((u) => u.until).filter(Boolean).sort().at(-1) || '2027-01-12',
     time: cfg.lotoTime || '19:00',
     remind: cfg.lotoRemind || '18:45',
     place: cfg.lotoPlace || 'Celtic'
   }, // seuls eux calibrent les bars
   // GPS des téléphones : uniquement pendant le séjour (et aux heures de ski), pour épargner la batterie le reste du temps.
   gps: {
-    from: cfg.gpsFrom || users.map((u) => u.from).filter(Boolean).sort()[0] || cfg.lotoFrom || '2027-01-02',
-    until: cfg.gpsUntil || users.map((u) => u.until).filter(Boolean).sort().at(-1) || '2027-01-12'
+    from: cfg.gpsFrom || people.map((u) => u.from).filter(Boolean).sort()[0] || cfg.lotoFrom || '2027-01-02',
+    until: cfg.gpsUntil || people.map((u) => u.until).filter(Boolean).sort().at(-1) || '2027-01-12'
   },
   // Plan des pistes (image hors dépôt, déposée dans data/plan.jpg) et points de départ approximatifs du calage.
   plan: {
@@ -207,7 +209,7 @@ function resetData(parts, by) {
 }
 
 // ---------- Achievements : push web (iPhone) à chaque déblocage ----------
-const achNow = () => Object.fromEntries(Object.entries(unlockedMap(state, users, settings.customAchievements)).map(([u, set]) => [u, [...set]]));
+const achNow = () => Object.fromEntries(Object.entries(unlockedMap(state, people, settings.customAchievements)).map(([u, set]) => [u, [...set]]));
 if (!meta.ach) { meta.ach = achNow(); save(); }
 // Un lot de 50 ops hors ligne = un seul recalcul, juste après le lot.
 let achPending = false;
@@ -244,7 +246,7 @@ function writeComptes() {
   csvTimer = setTimeout(() => {
     try {
       const tmp = CSV_PATH + '.tmp';
-      fs.writeFileSync(tmp, '\ufeff' + toCSV(state, users).replace(/\n/g, '\r\n') + '\r\n');
+      fs.writeFileSync(tmp, '\ufeff' + toCSV(state, people).replace(/\n/g, '\r\n') + '\r\n');
       fs.renameSync(tmp, CSV_PATH);
     } catch (e) { log('csv', e.message); }
   }, 300);
@@ -255,7 +257,7 @@ writeComptes();
 const tricount = createTricount({ cfg, dataDir: DATA, log });
 const tricountPublic = () => tricount.enabled ? { lastRun: meta.tricount?.lastRun || null, ok: meta.tricount?.ok ?? null, linked: Object.keys(meta.tricount?.links || {}) } : null;
 async function tricountSync(opts) {
-  const r = await tricount.sync({ getState: () => state, users, ledger, meta: () => meta, commit: (op) => { if (commit(op)) audit('op', 'tricount', opSummary(op)); }, save }, opts);
+  const r = await tricount.sync({ getState: () => state, users: people, ledger, meta: () => meta, commit: (op) => { if (commit(op)) audit('op', 'tricount', opSummary(op)); }, save }, opts);
   broadcast({ type: 'tricount', tricount: tricountPublic() });
   return r;
 }
@@ -483,7 +485,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') return send(res, 204, '');
     if (p === '/api/version') return send(res, 200, { version: VERSION });
     if (p === '/api/hooks/github' && req.method === 'POST') return githubHook(req, res);
-    if (p === '/api/config') return send(res, 200, { users: users.map(({ id, name, emoji }) => ({ id, name, emoji })), version: VERSION });
+    if (p === '/api/config') return send(res, 200, { users: users.map(({ id, name, emoji }) => ({ id, name, emoji, device: !isPerson({ ...users.find((x) => x.id === id) }) })), version: VERSION });
     if (p === '/api/login' && req.method === 'POST') {
       const ip = clientIp(req);
       const wait = lockedFor(ip);
@@ -544,7 +546,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (p === '/api/state') {
-        return send(res, 200, { state: publicState(), positions: lastPositions(), users: users.map(({ code, ...u }) => u), settings: { ...settings, plan: { ...settings.plan, available: fs.existsSync(PLAN_IMG), v: planVersion() } }, me, pushOn: (pushSubs[me] || []).some((x) => /push\.apple\.com/.test(x.endpoint)) /* web app iPhone abonnée : l'appli native se tait */, nativeSeen: meta.nativeSeen || {}, nativePlat: meta.nativePlat || {}, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now(), tricount: tricountPublic() });
+        return send(res, 200, { state: publicState(), positions: lastPositions(), users: users.map(({ code, ...u }) => ({ ...u, device: !isPerson(u) })), settings: { ...settings, plan: { ...settings.plan, available: fs.existsSync(PLAN_IMG), v: planVersion() } }, me, pushOn: (pushSubs[me] || []).some((x) => /push\.apple\.com/.test(x.endpoint)) /* web app iPhone abonnée : l'appli native se tait */, nativeSeen: meta.nativeSeen || {}, nativePlat: meta.nativePlat || {}, version: VERSION, vapidPublicKey: cfg.vapid?.publicKey || null, bulletin, serverTime: Date.now(), tricount: tricountPublic() });
       }
       if (p === '/api/montre') return send(res, 200, montreInfo(me));
       if (p === '/api/ops' && req.method === 'POST') {
@@ -627,7 +629,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/comptes.csv') {
         const name = `genepi-ops-comptes-${parisNow().date}.csv`;
-        return send(res, 200, '\ufeff' + toCSV(state, users).replace(/\n/g, '\r\n'), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` });
+        return send(res, 200, '\ufeff' + toCSV(state, people).replace(/\n/g, '\r\n'), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` });
       }
       return send(res, 404, { error: 'inconnu' });
     }
@@ -694,7 +696,7 @@ function liveStatsFor(date) {
   const today = parisNow().date;
   if (date !== today && meta.statsArchive?.[date]) return meta.statsArchive[date];
   const res = {};
-  for (const u of users) res[u.id] = skiStats((positions[u.id] || []).filter((x) => parisNow(x.ts).date === date), settings.domain);
+  for (const u of people) res[u.id] = skiStats((positions[u.id] || []).filter((x) => parisNow(x.ts).date === date), settings.domain);
   if (date < today && Object.values(res).some((x) => x.points)) { (meta.statsArchive ||= {})[date] = res; save(); }
   return res;
 }
@@ -760,8 +762,8 @@ function montreInfo(me) {
   const lifts = (() => { try { const l = pistes.info(date).lifts || []; return { open: l.filter((x) => x.status === 'open').length, total: l.length }; } catch { return null; } })();
   return {
     me, version: VERSION, serverTime: now, date,
-    users: users.map(({ id, name, emoji }) => ({ id, name, emoji })),
-    present: users.filter((u) => (!u.from || date >= u.from) && (!u.until || date <= u.until)).map((u) => u.id),
+    users: people.map(({ id, name, emoji }) => ({ id, name, emoji })),
+    present: people.filter((u) => (!u.from || date >= u.from) && (!u.until || date <= u.until)).map((u) => u.id),
     positions: lastPositions(),
     places: settings.places,
     rdvs: state.rdvs.filter((r) => (r.until || 0) > now - 15 * 60e3).slice(-5),
@@ -786,7 +788,7 @@ function checkImmobile() {
   const now = Date.now();
   const { h } = parisNow(now);
   if (h < settings.skiHours[0] || h > settings.skiHours[1]) return;
-  for (const u of users) {
+  for (const u of people) { // la voiture garée ne déclenche pas d'alerte
     const list = (positions[u.id] || []).filter((x) => x.ts > now - 25 * 60e3).sort((a, b) => a.ts - b.ts);
     if (list.length < 3) { delete meta.alerted[u.id]; continue; }
     const last = list[list.length - 1];
@@ -878,11 +880,11 @@ function dailyExport(force = false) {
     fs.mkdirSync(dir, { recursive: true });
     const tag = `${cfg.sejour?.slug || 'sejour'}-${date}`;
     const csv = path.join(dir, `comptes-${tag}.csv`), js = path.join(dir, `etat-${tag}.json`);
-    fs.writeFileSync(csv, '\ufeff' + toCSV(state, users).replace(/\n/g, '\r\n') + '\r\n');
-    const bal = balances(state, users);
+    fs.writeFileSync(csv, '\ufeff' + toCSV(state, people).replace(/\n/g, '\r\n') + '\r\n');
+    const bal = balances(state, people);
     fs.writeFileSync(js, JSON.stringify({
       exportedAt: new Date().toISOString(), version: VERSION, sejour: settings.sejour,
-      users: users.map(({ id, name, emoji, from, until }) => ({ id, name, emoji, from, until })),
+      users: people.map(({ id, name, emoji, from, until }) => ({ id, name, emoji, from, until })),
       soldes: bal, remboursements: settlements(bal), lignes: ledger(state), state: publicState()
     }, null, 1));
     meta.exportDone = date; meta.exportLast = { date, at: Date.now(), dir }; save();

@@ -2,6 +2,19 @@
 
 export const BUDGET = { bouffe: 30, bar: 60 };
 
+// Comptes qui ne sont pas des personnes (téléphone de la voiture, tablette de l'appart…) : ils se connectent et
+// apparaissent sur le radar, mais ne comptent ni dans les comptes, ni dans le Génépi, ni dans les classements, ni au
+// Loto, ni dans Tricount, ni dans l'alerte d'immobilité. Réglage `person: false` (ou `device: true`) dans la config ;
+// à défaut, deviné par l'emoji (🚗, 🏠…).
+const THING_EMOJI = ['🚗', '🚙', '🚐', '🛻', '🏎️', '🚘', '🏠', '🏡', '🏘️', '🏨', '🏢', '📱', '💻', '🖥️', '📺', '🤖'];
+export function isPerson(u) {
+  if (!u) return false;
+  if (u.person === false || u.device === true) return false;
+  if (u.person === true) return true;
+  return !THING_EMOJI.includes(u.emoji);
+}
+export const peopleOf = (users) => (users || []).filter(isPerson);
+
 export function presentOn(users, date) {
   return users.filter((u) => (!u.from || date >= u.from) && (!u.until || date <= u.until)).map((u) => u.id);
 }

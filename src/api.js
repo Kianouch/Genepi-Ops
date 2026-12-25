@@ -62,6 +62,8 @@ function maybeNotify(seq, op) {
 }
 
 export const serverNow = () => Date.now() + (store.offset || 0);
+// Les vraies personnes (le serveur marque la voiture, l'appart… avec device) : comptes, Génépi, classements, Loto.
+export const people = () => (store.users || []).filter((u) => !u.device);
 export const nameOf = (id) => store.users.find((u) => u.id === id)?.name || id;
 export const userOf = (id) => store.users.find((u) => u.id === id);
 

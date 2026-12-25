@@ -1,6 +1,6 @@
 // 🎱 Loto Lose : tous les soirs vers 19 h au Celtic. On note le podium des LOSERS (1er loser = le plus nul).
 import { h, sheet, toast, chips, dayLabel } from '../ui.js';
-import { store, dispatch, nameOf, userOf, serverNow } from '../api.js';
+import { store, dispatch, nameOf, userOf, serverNow, people } from '../api.js';
 import { lotoStats, parisNow, presentOn } from '../../shared/compute.js';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
@@ -9,7 +9,7 @@ const RANKS = ['1er loser', '2e loser', '3e loser'];
 // Podium inversé : de gauche à droite, du grand perdant (marche la plus basse) au presque gagnant (la plus haute).
 export function lotoCard() {
   const L = store.settings.loto || { from: '2027-01-02', time: '19:00', place: 'Celtic' };
-  const { days, ranking, last } = lotoStats(store.state, store.users);
+  const { days, ranking, last } = lotoStats(store.state, people());
   const today = parisNow(serverNow()).date;
   const tonight = store.state.loto?.[today];
   const started = today >= L.from;
@@ -42,9 +42,9 @@ export function lotoCard() {
 
 function editSheet(date) {
   const cur = store.state.loto?.[date];
-  const present = presentOn(store.users, date);
-  const pool = store.users.filter((u) => present.includes(u.id) || cur?.podium?.includes(u.id));
-  const list = pool.length ? pool : store.users;
+  const present = presentOn(people(), date);
+  const pool = people().filter((u) => present.includes(u.id) || cur?.podium?.includes(u.id));
+  const list = pool.length ? pool : people();
   const opts = list.map((u) => ({ id: u.id, label: `${u.emoji || ''} ${u.name}` }));
   sheet(`🎱 Loto Lose · ${dayLabel(date)}`, (close) => {
     const picks = [0, 1, 2].slice(0, opts.length).map((i) => chips(opts, cur?.podium?.[i] ?? null));

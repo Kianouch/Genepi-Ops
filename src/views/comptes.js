@@ -1,5 +1,5 @@
 import { h, fill, sheet, chips, euros, euros0, dayLabel, uid, toast } from '../ui.js';
-import { store, dispatch, nameOf, serverNow } from '../api.js';
+import { store, dispatch, nameOf, serverNow, people } from '../api.js';
 import { CATS } from '../../shared/reducer.js';
 import { ledger, balances, settlements, gauges, defaultFor, parisNow, toCSV, nightsBetween, shareOf } from '../../shared/compute.js';
 import { shareFile } from '../native.js';
@@ -18,7 +18,7 @@ function gauge(label, g) {
 
 export function update() {
   if (!root) return;
-  const users = store.users;
+  const users = people();
   const today = parisNow(serverNow()).date;
   const g = gauges(store.state, users, today);
   const bal = balances(store.state, users);
@@ -62,12 +62,12 @@ export function update() {
 }
 
 export function addExpense(preset = {}) {
-  const users = store.users;
+  const users = people();
   const today = parisNow(serverNow()).date;
   sheet('Nouvelle dépense', (close) => {
     const amount = h('input', { type: 'number', inputmode: 'decimal', step: '0.01', placeholder: '0,00 €', class: 'amount', value: preset.amount || '' });
     const date = h('input', { type: 'date', value: preset.date || today });
-    const payer = chips(users.map((u) => ({ id: u.id, label: u.name })), preset.payer || store.me);
+    const payer = chips(users.map((u) => ({ id: u.id, label: u.name })), preset.payer || (users.some((u) => u.id === store.me) ? store.me : users[0]?.id));
     let forChips = chips(users.map((u) => ({ id: u.id, label: u.name })), defaultFor(users, date.value), { multi: true });
     const forWrap = h('div', {}, h('label', {}, 'Pour'), forChips);
     date.addEventListener('change', () => { forChips = chips(users.map((u) => ({ id: u.id, label: u.name })), defaultFor(users, date.value), { multi: true }); forWrap.replaceChildren(h('label', {}, 'Pour'), forChips); });
@@ -155,6 +155,6 @@ function details(r) {
 }
 
 async function exportCSV() {
-  const csv = '﻿' + toCSV(store.state, store.users);
+  const csv = '﻿' + toCSV(store.state, people());
   await shareFile(`genepi-ops-comptes-${parisNow().date}.csv`, new Blob([csv], { type: 'text/csv' }), 'text/csv');
 }

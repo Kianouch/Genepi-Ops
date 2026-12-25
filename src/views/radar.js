@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { h, fill, sheet, toast, ago, hhmm, uid, chips, dayLabel } from '../ui.js';
-import { store, dispatch, nameOf, userOf, serverNow, req, authedUrl, LS, nativeActive, nativeName, pendingCount, pendingPhotos, flush, flushPhotos } from '../api.js';
+import { people, store, dispatch, nameOf, userOf, serverNow, req, authedUrl, LS, nativeActive, nativeName, pendingCount, pendingPhotos, flush, flushPhotos } from '../api.js';
 import { makeWarp, activePoints } from '../../shared/planwarp.js';
 import { addDays } from '../../shared/compute.js';
 import { log } from '../log.js';
@@ -251,7 +251,7 @@ function renderStats() {
   if (!statsEl) return;
   const day = chips([{ id: 0, label: "Aujourd'hui" }, { id: 1, label: 'Hier' }, { id: 2, label: 'Avant-hier' }], statsDay, { onChange: (v) => { statsDay = v; loadStats(); } });
   const st = statsData?.stats || {};
-  const users = store.users.filter((u) => st[u.id]?.points > 1);
+  const users = people().filter((u) => st[u.id]?.points > 1);
   const best = (k) => { const vals = users.map((u) => st[u.id][k] ?? -1); const m = Math.max(...vals); return m > 0 ? users.filter((u, i) => vals[i] === m) : []; };
   const hm = (v) => `${Math.floor(v / 60)}h${String(v % 60).padStart(2, '0')}`;
   fill(statsEl,

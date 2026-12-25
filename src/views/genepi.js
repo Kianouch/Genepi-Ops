@@ -1,5 +1,5 @@
 import { h, fill, sheet, chips, euros, euros0, uid, toast, dayLabel, hhmm } from '../ui.js';
-import { store, dispatch, nameOf, serverNow, uploadPhoto, photoUrl } from '../api.js';
+import { store, dispatch, nameOf, serverNow, uploadPhoto, photoUrl, people } from '../api.js';
 import { genepiStats, presentOn, parisNow } from '../../shared/compute.js';
 import { shareFile, notify, currentPosition } from '../native.js';
 import { distM } from '../../shared/compute.js';
@@ -43,7 +43,7 @@ const BADGES = [
 
 export function update() {
   if (!root) return;
-  const { stats, badges, late } = genepiStats(store.state, store.users);
+  const { stats, badges, late } = genepiStats(store.state, people());
   const tournees = [...store.state.tournees].sort((a, b) => b.ts - a.ts);
   fill(root, 
     h('button', { class: 'btn huge', onclick: startSheet }, '🥃 Tournée !'),
@@ -55,7 +55,7 @@ export function update() {
       h('h3', {}, 'Le compteur'),
       h('table', { class: 'tbl' },
         h('tr', {}, h('th', {}, ''), h('th', {}, 'Tournées'), h('th', {}, 'Raqué'), h('th', {}, 'Shots bus')),
-        ...store.users.map((u) => h('tr', {}, h('td', {}, `${u.emoji} ${u.name}`), h('td', {}, stats[u.id].tournees), h('td', {}, euros0(stats[u.id].euros)), h('td', {}, stats[u.id].shots)))),
+        ...people().map((u) => h('tr', {}, h('td', {}, `${u.emoji} ${u.name}`), h('td', {}, stats[u.id].tournees), h('td', {}, euros0(stats[u.id].euros)), h('td', {}, stats[u.id].shots)))),
       late.length ? h('p', { class: 'red' }, `⏰ En retard sur les tournées : ${late.map(nameOf).join(', ')}`) : null),
     achievementsCard(),
     h('h3', {}, 'Les tournées'),
@@ -67,7 +67,7 @@ export function update() {
 }
 
 function startSheet() {
-  const users = store.users;
+  const users = people();
   const today = parisNow(serverNow()).date;
   const present = presentOn(users, today);
   sheet('Lancer une tournée', (close) => {
@@ -87,7 +87,7 @@ function startSheet() {
       venueWrap.replaceChildren(h('label', {}, 'Où'), venueInfo, venue);
     };
     const kind = chips(KINDS.map((k) => ({ id: k.id, label: `${k.emoji} ${k.label}` })), 'genepi', { onChange: (v) => { venueWrap.hidden = v !== 'biere'; if (v === 'biere') detect(); } });
-    const payer = chips(users.map((u) => ({ id: u.id, label: u.name })), store.me);
+    const payer = chips(users.map((u) => ({ id: u.id, label: u.name })), users.some((u) => u.id === store.me) ? store.me : users[0]?.id);
     const who = chips(users.map((u) => ({ id: u.id, label: u.name })), present.length ? present : users.map((u) => u.id), { multi: true });
     const cam = chips([{ id: 'user', label: '🤳 Selfie' }, { id: 'environment', label: '📷 Dos' }], 'user');
     const price = h('input', { type: 'number', inputmode: 'decimal', step: '0.5', placeholder: 'Prix total (facultatif)' });
@@ -208,7 +208,7 @@ function details(t) {
     const holder = h('div', { class: 'trip' }, 'Je colle les photos…');
     let canvas = null;
     triptych(t).then((c) => { canvas = c; holder.replaceChildren(c); });
-    const payer = chips(store.users.map((u) => ({ id: u.id, label: u.name })), t.payer, { onChange: (v) => dispatch('tournee.update', { id: t.id, payer: v }) });
+    const payer = chips(people().map((u) => ({ id: u.id, label: u.name })), t.payer, { onChange: (v) => dispatch('tournee.update', { id: t.id, payer: v }) });
     const price = h('input', { type: 'number', inputmode: 'decimal', step: '0.5', value: t.price || '', placeholder: 'Prix total' });
     price.addEventListener('change', () => dispatch('tournee.update', { id: t.id, price: parseFloat(String(price.value).replace(',', '.')) || 0 }));
     const shots = { ...(t.shots || {}) };
@@ -229,7 +229,7 @@ function details(t) {
       h('label', {}, 'Payée par'), payer,
       price,
       h('label', {}, 'Shots'),
-      ...store.users.map((u) => shotRow(u.id)),
+      ...people().map((u) => shotRow(u.id)),
       h('button', { class: 'btn danger', onclick: () => { dispatch('tournee.del', { id: t.id }); close(); } }, '🗑️ Supprimer la tournée'));
   });
 }
@@ -237,11 +237,12 @@ function details(t) {
 // ---------- Achievements : cachés tant que personne ne les a débloqués ----------
 let achOpen = false;
 function achievementsCard() {
+  if (!people().some((u) => u.id === store.me)) return null; // la voiture ou l'appart n'ont pas d'achievements
   const rename = store.settings.achievementNames || {};
-  const per = Object.fromEntries(store.users.map((u) => [u.id, achievementsOf(store.state, store.users, u.id, store.settings.customAchievements).map((a) => ({ ...a, name: rename[a.id] || a.name }))]));
+  const per = Object.fromEntries(people().map((u) => [u.id, achievementsOf(store.state, people(), u.id, store.settings.customAchievements).map((a) => ({ ...a, name: rename[a.id] || a.name }))]));
   const all = per[store.me] || [];
   const mineDone = all.filter((a) => a.done).length;
-  const rows = all.map((a) => ({ a, who: store.users.filter((u) => per[u.id].find((x) => x.id === a.id)?.done) }));
+  const rows = all.map((a) => ({ a, who: people().filter((u) => per[u.id].find((x) => x.id === a.id)?.done) }));
   const known = rows.filter((r) => r.who.length).sort((x, y) => y.who.some((u) => u.id === store.me) - x.who.some((u) => u.id === store.me));
   const hidden = rows.length - known.length;
   const shown = achOpen ? known : known.slice(0, 5);

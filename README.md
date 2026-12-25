@@ -285,6 +285,7 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `githubToken`, `githubRepo` | Envoi des logs en issues GitHub (token fine-grained, permission Issues en écriture) |
 | `seed[]` | Ops appliquées au premier démarrage (ex. dépenses déjà faites) |
 | `avalancheUrl`, `webcamUrl`, `pistesUrl` | Liens du bulletin |
+| `users[].person` | `false` pour un compte qui n'est pas une personne (téléphone qui reste dans la voiture, tablette de l'appart…) : il se connecte et apparaît sur le radar, mais ne compte ni dans les comptes, ni dans le Génépi, ni dans les classements et achievements, ni au Loto, ni dans Tricount, ni dans l'alerte d'immobilité. Sans ce réglage, un compte dont l'emoji est un véhicule, une maison ou un appareil (🚗 🚙 🏠 🏡 📱 💻 …) est traité pareil ; `person: true` force le contraire |
 | `admins` | Ids des comptes qui peuvent calibrer les bars et ouvrir l'écran 🛠️ Admin (par défaut : le premier de `users`) |
 | `achievementNames` | Renommages perso d'achievements (`{ "id": "Nom" }`), gardés hors du dépôt |
 | `customAchievements` | Achievements perso à base de règles, gardés hors du dépôt (voir ci-dessous) |
@@ -430,6 +431,10 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
+
+### 1.17 — 25 décembre 2026 à 15 h 21
+- 🚗 **Comptes qui ne sont pas des personnes** (la voiture, l'appart) : ils se connectent toujours et restent visibles sur le radar (pratique pour retrouver la voiture), mais ils disparaissent des comptes (payeur, « pour qui », soldes, export, Tricount), du compteur de Génépi et des tournées, des achievements, du classement du jour, du Loto Lose et de l'alerte d'immobilité (une voiture garée ne déclenche plus d'alerte).
+- Repérés tout seuls par leur emoji (🚗, 🏠…), ou par `person: false` dans la config du serveur. Connecté en tant que voiture, l'appli propose un vrai pote comme payeur par défaut.
 
 ### 1.16 — 24 décembre 2026 à 19 h 22
 - 📥 **Importer une trace d'une autre appli** dans le classement du jour (Radar) : Strava, Garmin, Coros, Suunto, Polar, Google Maps Timeline, Slopes, Komoot… Formats GPX, TCX, FIT, KML et JSON Timeline, compressés ou non. Le serveur calcule km, dénivelé, altitude max et temps de ski jour par jour, et ces stats remplacent celles du radar quand elles en disent plus (pastille 📥 et nom de l'appli dans le tableau).

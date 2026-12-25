@@ -1,6 +1,6 @@
 // Déblocage d'achievements : mini animation + notif, pour soi comme pour les potes.
 import { h } from './ui.js';
-import { store, nameOf, LS } from './api.js';
+import { store, nameOf, LS, people } from './api.js';
 import { unlockedMap, allAchievements } from '../shared/achievements.js';
 import { notify } from './native.js';
 
@@ -9,8 +9,8 @@ const queue = [];
 let playing = false;
 
 export function watchAchievements() {
-  if (!store.users.length) return;
-  const now = unlockedMap(store.state, store.users, store.settings?.customAchievements);
+  if (!people().length) return;
+  const now = unlockedMap(store.state, people(), store.settings?.customAchievements);
   if (!known) { // premier lancement : on mémorise sans fêter l'historique
     known = Object.fromEntries(Object.entries(now).map(([u, s]) => [u, [...s]]));
     LS.set('ach', known);
