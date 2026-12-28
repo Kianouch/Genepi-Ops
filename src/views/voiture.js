@@ -93,11 +93,11 @@ function render() {
 
   let now = obdText();
   if (on && !source && live.rpm !== undefined) now = 'La voiture ne donne pas sa conso';
-  else if (on && live.lph != null) now = live.speed > 5 ? `En ce moment ${num((live.lph / live.speed) * 100, 1)}` : `En ce moment ${num(live.lph, 1)} L/h`;
+  else if (on && live.lph != null && live.speed !== null) now = live.speed > 5 ? `En ce moment ${num((live.lph / live.speed) * 100, 1)}` : `En ce moment ${num(live.lph, 1)} L/h`;
 
   let evSub = obdText();
   if (electric !== null) evSub = electric ? '⚡ En électrique' : '⛽ Moteur essence';
-  else if (on && live.rpm === null) evSub = 'Régime moteur non fourni';
+  else if (on && live.rpm === null) evSub = live.speed === null ? 'Contact coupé ?' : 'Régime moteur non fourni';
 
   const stat = (label, v) => (v == null ? null : h('div', { class: 'car-stat' }, h('b', {}, v), h('small', {}, label)));
   top.clock.textContent = hhmm(Date.now());

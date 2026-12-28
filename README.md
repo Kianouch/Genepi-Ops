@@ -73,6 +73,7 @@
 - **OBD** (Android) : adaptateur ELM327 en Bluetooth classique ou BLE. L'associer dans les réglages d'Android, puis le choisir dans les réglages du mode voiture. Un adaptateur n'accepte souvent qu'une appli à la fois.
 - **Lecture seule** : le code natif refuse toute commande hors d'une courte liste de lectures (modes 01 et 09, sans le numéro de série du véhicule). Rien n'est écrit, aucun défaut n'est effacé.
 - **Conso** : débit d'essence si la voiture le donne (PID 9D ou 5E), sinon estimée depuis l'air aspiré (PID 10, ou 0B et 0F avec un 1,6 L), et affichée « estimée ».
+- **Batterie** : valeur brute du calculateur, qui peut différer de celle du tableau de bord.
 - **Démo** : des chiffres faux pour voir l'écran sans la voiture. **Relever tout ce que dit la voiture** : note dans les logs les réponses brutes, pour savoir ce qu'un modèle donne vraiment.
 
 **Apparence** : thème **jour / nuit** qui suit le réglage d'Android ou de l'iPhone, ou choisi à la main (Plus › Apparence, ou l'icône palette en haut), et mode **plein soleil** (contraste maximal, gros boutons pour les gants). Palette « station de ski » : bleu glacier, neige, ardoise, couleurs de pistes pour les états.

@@ -27,23 +27,27 @@ export function supportedFrom(raw, base) {
 }
 
 const w = (b) => b[0] * 256 + b[1];
+// full : FF est une vraie valeur (100 %). Ailleurs, que des FF veut dire « pas de donnée » : contact coupé, un Captur
+// hybride répond 255 km/h et 16 383 tr/min.
 export const PIDS = {
-  '04': { need: 1, f: (b) => b[0] / 2.55 },          // charge moteur, %
+  '04': { need: 1, full: true, f: (b) => b[0] / 2.55 },          // charge moteur, %
   '05': { need: 1, f: (b) => b[0] - 40 },            // liquide de refroidissement, °C
   '0B': { need: 1, f: (b) => b[0] },                 // pression d'admission, kPa
   '0C': { need: 2, f: (b) => w(b) / 4 },             // régime moteur, tr/min
   '0D': { need: 1, f: (b) => b[0] },                 // vitesse, km/h
   '0F': { need: 1, f: (b) => b[0] - 40 },            // air d'admission, °C
   '10': { need: 2, f: (b) => w(b) / 100 },           // débit d'air, g/s
-  '2F': { need: 1, f: (b) => b[0] / 2.55 },          // niveau d'essence, %
-  '5B': { need: 1, f: (b) => b[0] / 2.55 },          // batterie hybride, %
+  '2F': { need: 1, full: true, f: (b) => b[0] / 2.55 },          // niveau d'essence, %
+  '5B': { need: 1, full: true, f: (b) => b[0] / 2.55 },          // batterie hybride, %
   '5E': { need: 2, f: (b) => w(b) / 20 },            // débit d'essence, L/h
   '9D': { need: 2, f: (b) => w(b) / 50 }             // débit d'essence, g/s
 };
 export function decode(raw, pid) {
   const b = parsePid(raw, pid);
   const p = PIDS[pid];
-  return b && p && b.length >= p.need ? p.f(b) : null;
+  if (!b || !p || b.length < p.need) return null;
+  if (!p.full && b.slice(0, p.need).every((x) => x === 0xFF)) return null;
+  return p.f(b);
 }
 
 const ESSENCE_G_L = 745, AIR_ESSENCE = 14.7, CYLINDREE_L = 1.6; // E-Tech : 1,6 L essence
