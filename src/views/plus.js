@@ -9,6 +9,7 @@ import { uid } from '../ui.js';
 import { openAdmin, isAdmin } from './admin.js';
 import { startPlanCalibration, planPoints } from './radar.js';
 import { icon } from '../icons.js';
+import { filmCard } from './film.js';
 import { openVoiture } from './voiture.js';
 import { THEMES, themePref, setTheme, sunMode, setSun } from '../theme.js';
 
@@ -35,6 +36,7 @@ export function update() {
   for (const m of moments) (byDate[m.date] ||= []).push(m);
 
   fill(root,
+    filmCard(update),
     h('h3', {}, 'Sécurité'),
     h('div', { class: 'group' },
       rowLink({ ic: 'sos', tone: 'danger', title: 'Envoyer un SOS', sub: 'Ta position part tout de suite aux potes', onclick: openSOS, cls: 'danger-text' }),

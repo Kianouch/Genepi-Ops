@@ -11,6 +11,7 @@ const P = {
   palette: '<path d="M12 3a9 9 0 0 0 0 18c1.3 0 2-.9 2-2 0-1.4-1.2-1.6-1.2-2.8 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/>',
   sos: '<path d="M12 3l9.5 16.5h-19z"/><path d="M12 10v4.5"/><circle cx="12" cy="17" r=".9" fill="currentColor"/>',
   chevron: '<path d="M9 5l7 7-7 7"/>',
+  play: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   locate: '<circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/>',
   layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',

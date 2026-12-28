@@ -437,3 +437,15 @@ body.sun .lift-cd.green { background: #0b7a3b; } body.sun .lift-cd.orange { back
   .car-sub div { display: inline; } .car-sub div::before { content: ' · '; }
   .car-bar.empty { display: none; }
 }
+
+/* ---------- Film ---------- */
+.film-card { position: relative; display: block; width: 100%; height: 210px; margin: 12px 0; padding: 0; border: 0; border-radius: var(--r-lg); overflow: hidden; background: #14141a center 14% / cover; box-shadow: var(--shadow); color: #fff; text-align: left; }
+.film-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 35%, #000c); }
+.film-play, .film-text { position: absolute; z-index: 1; }
+.film-play { inset: 0 0 34px; margin: auto; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: #000a; }
+.film-text { left: 16px; right: 16px; bottom: 14px; }
+.film-text b { display: block; font-size: 20px; }
+.film-text small { color: #ffffffd0; }
+.film { position: fixed; inset: 0; z-index: 2900; background: #000; }
+.film video { width: 100%; height: 100%; object-fit: contain; }
+.film-x { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 10px; background: #000a; color: #fff; }

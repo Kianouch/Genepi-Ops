@@ -23,6 +23,7 @@ const cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
 const PORT = Number(process.env.PORT || cfg.port || 8787);
 const DATA = path.resolve(HERE, cfg.dataDir || '../data');
 const PHOTOS = path.join(DATA, 'photos');
+const FILM = path.join(DATA, 'film'); // film du séjour d'avant : voiture.mp4, tel.mp4 et leurs .jpg, déposés à la main (jamais dans le dépôt)
 const DIST = path.join(ROOT, 'dist');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version.replace(/^(\d+\.\d+)\.0$/, '$1'); // 1.0.0 -> 1.0
 fs.mkdirSync(PHOTOS, { recursive: true });
@@ -389,6 +390,42 @@ function sendFile(res, fp, cache, missing) {
     fs.createReadStream(fp).on('error', () => res.destroy()).pipe(res);
   });
 }
+// Film : adresse signée et valable 12 h (une balise <video> ne peut pas envoyer le jeton dans l'en-tête).
+const FILMS = ['voiture', 'tel'];
+const filmKey = (name, exp) => crypto.createHmac('sha256', cfg.secret).update(`film:${name}:${exp}`).digest('base64url');
+function filmInfo() {
+  const exp = Date.now() + 12 * 3600e3, out = {};
+  for (const id of FILMS) {
+    if (!fs.existsSync(path.join(FILM, id + '.mp4'))) continue;
+    const link = (name) => `/api/film/${name}?e=${exp}&k=${filmKey(name, exp)}`;
+    out[id] = { video: link(id + '.mp4'), poster: link(id + '.jpg') };
+  }
+  return out;
+}
+// Lecture par morceaux (Range) : sans elle, pas d'avance rapide, et l'iPhone refuse la vidéo.
+function sendFilm(req, res, url) {
+  const name = path.basename(url.pathname), exp = Number(url.searchParams.get('e'));
+  if (!FILMS.some((id) => name === id + '.mp4' || name === id + '.jpg')) return send(res, 404, { error: 'film inconnu' });
+  if (!(exp > Date.now()) || !sameText(url.searchParams.get('k') || '', filmKey(name, exp))) return send(res, 403, { error: 'lien expiré' });
+  const fp = path.join(FILM, name);
+  if (name.endsWith('.jpg')) return sendFile(res, fp, 'private, max-age=43200', 'absente');
+  fs.stat(fp, (err, st) => {
+    if (err) return send(res, 404, { error: 'absent' });
+    const h = { ...CORS, 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, no-store' };
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    let from = 0, to = st.size - 1;
+    if (m && (m[1] || m[2])) {
+      if (m[1]) { from = Number(m[1]); if (m[2]) to = Math.min(to, Number(m[2])); } else from = Math.max(0, st.size - Number(m[2]));
+      if (from > to) { res.writeHead(416, { ...h, 'Content-Range': `bytes */${st.size}` }); return res.end(); }
+      h['Content-Range'] = `bytes ${from}-${to}/${st.size}`;
+    }
+    res.writeHead(h['Content-Range'] ? 206 : 200, { ...h, 'Content-Length': to - from + 1 });
+    if (req.method === 'HEAD') return res.end();
+    const f = fs.createReadStream(fp, { start: from, end: to });
+    f.on('error', () => res.destroy()).pipe(res);
+    res.on('close', () => f.destroy()); // lecture arrêtée ou avance rapide : le fichier est refermé
+  });
+}
 const json = async (req) => JSON.parse((await readBody(req)).toString('utf8') || '{}');
 
 function publicState() {
@@ -486,6 +523,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/version') return send(res, 200, { version: VERSION });
     if (p === '/api/hooks/github' && req.method === 'POST') return githubHook(req, res);
     if (p === '/api/config') return send(res, 200, { users: users.map(({ id, name, emoji }) => ({ id, name, emoji, device: !isPerson({ ...users.find((x) => x.id === id) }) })), version: VERSION });
+    if (p.startsWith('/api/film/')) return sendFilm(req, res, url);
     if (p === '/api/login' && req.method === 'POST') {
       const ip = clientIp(req);
       const wait = lockedFor(ip);
@@ -581,6 +619,7 @@ const server = http.createServer(async (req, res) => {
         commit({ opId: 'photo-' + file + '-' + Date.now(), type: 'tournee.photo', data: { id, user: me, file } }, me);
         return send(res, 200, { ok: true, file });
       }
+      if (p === '/api/film') return send(res, 200, filmInfo());
       if (p === '/api/plan.jpg') return sendFile(res, PLAN_IMG, 'private, max-age=86400', 'pas de plan');
       if (p.startsWith('/api/photos/')) return sendFile(res, path.join(PHOTOS, path.basename(p)), 'private, max-age=31536000', 'absente');
       if (p === '/api/push/subscribe' && req.method === 'POST') {
