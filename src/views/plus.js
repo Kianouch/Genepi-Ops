@@ -9,6 +9,7 @@ import { uid } from '../ui.js';
 import { openAdmin, isAdmin } from './admin.js';
 import { startPlanCalibration, planPoints } from './radar.js';
 import { icon } from '../icons.js';
+import { openVoiture } from './voiture.js';
 import { THEMES, themePref, setTheme, sunMode, setSun } from '../theme.js';
 
 let root, goRadar;
@@ -38,6 +39,10 @@ export function update() {
     h('div', { class: 'group' },
       rowLink({ ic: 'sos', tone: 'danger', title: 'Envoyer un SOS', sub: 'Ta position part tout de suite aux potes', onclick: openSOS, cls: 'danger-text' }),
       ...phones.map((p) => rowLink({ ic: 'phone', tone: 'neutral', title: p.label, sub: p.number, href: 'tel:' + p.number.replace(/\s/g, '') }))),
+
+    h('h3', {}, 'Voiture'),
+    h('div', { class: 'group' },
+      rowLink({ ic: 'car', title: 'Mode voiture', sub: 'Route restante, conso et part en électrique', onclick: openVoiture })),
 
     h('h3', {}, 'Moments épiques'),
     h('div', { class: 'card' },

@@ -11,6 +11,7 @@ import * as bulletin from './views/bulletin.js';
 import * as webcam from './views/webcam.js';
 import * as pistes from './views/pistes.js';
 import * as plus from './views/plus.js';
+import { resumeVoiture } from './views/voiture.js';
 import { watchAchievements } from './achievements-ui.js';
 import { icon } from './icons.js';
 import { initTheme } from './theme.js';
@@ -88,6 +89,7 @@ function start() {
   plus.mount(panes.plus, { onShowOnMap: (lat, lon) => { select('radar'); radar.focus(lat, lon); } });
   for (const t of TABS) dirty.add(t.id); // premier rendu depuis le cache local
   select(current);
+  resumeVoiture();
 
   let lastLoto = null;
   let lastBulletin = null;

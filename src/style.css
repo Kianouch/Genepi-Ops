@@ -405,3 +405,35 @@ body.sun .lift-cd.green { background: #0b7a3b; } body.sun .lift-cd.orange { back
 .cl-entry li.sub { margin-left: 18px; list-style: circle; }
 .cl-entry summary { cursor: pointer; padding: 4px 0; }
 .cl-entry small { display: inline; }
+
+/* Mode voiture (1.18) : lisible d'un coup d'œil, tailles calées sur la fenêtre (écran large, téléphone, écran partagé) */
+.car { position: fixed; inset: 0; z-index: 1400; background: var(--bg); color: var(--fg); display: flex; flex-direction: column; gap: 2vmin; padding: calc(2vmin + var(--safe-top)) calc(2.5vmin + env(safe-area-inset-right, 0px)) calc(2vmin + var(--safe-bottom)) calc(2.5vmin + env(safe-area-inset-left, 0px)); font-variant-numeric: tabular-nums; overflow: hidden; }
+.car-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2vmin; }
+.car-top { display: flex; align-items: center; gap: 12px; }
+.car-clock { font-size: max(26px, 6vmin); font-weight: 750; line-height: 1; }
+.car-demo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--accent); color: var(--on-accent); font-weight: 700; border-radius: 8px; padding: 4px 10px; }
+.car-btn { flex: none; width: 56px; height: 56px; border: 0; border-radius: 50%; background: var(--surface-3); color: var(--fg); display: grid; place-items: center; }
+.car-tiles { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2vmin; }
+.car-tile { min-width: 0; min-height: 0; background: var(--surface); border: 2px solid var(--line); border-radius: var(--r-lg); padding: 2vmin 2.5vmin; display: flex; flex-direction: column; justify-content: center; gap: 1.5vmin; }
+.car-tile.ev { border-color: var(--success); background: var(--success-soft); }
+.car-label { font-size: max(16px, min(2vw, 4.5vh)); font-weight: 650; color: var(--muted); }
+.car-num { font-size: min(10.5vw, 34vh); font-weight: 800; letter-spacing: -.04em; line-height: 1.1; white-space: nowrap; }
+.car-num span { font-size: .27em; font-weight: 700; letter-spacing: 0; margin-left: .3em; color: var(--muted); }
+.car-num.none { color: var(--faint); }
+.car-bar.empty { visibility: hidden; }
+.car-bar { flex: none; height: max(8px, 2vmin); border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.car-bar i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.car-tile.ev .car-bar i { background: var(--success); }
+.car-sub { min-height: 2.5em; font-size: max(16px, min(1.9vw, 4.5vh)); line-height: 1.25; }
+.car-stats { display: flex; justify-content: space-around; gap: 12px; }
+.car-stat { text-align: center; }
+.car-stat b { display: block; font-size: max(20px, min(3.2vw, 7vh)); line-height: 1.1; font-weight: 750; }
+.car-stat small { font-size: max(13px, min(1.5vw, 3.2vh)); }
+@media (orientation: portrait) {
+  .car-tiles { grid-template-columns: 1fr; }
+  .car-num { font-size: min(24vw, 10vh); }
+  .car-label, .car-sub { font-size: max(16px, 2.2vh); }
+  .car-sub { min-height: 0; }
+  .car-sub div { display: inline; } .car-sub div::before { content: ' · '; }
+  .car-bar.empty { display: none; }
+}

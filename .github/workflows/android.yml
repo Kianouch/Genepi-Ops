@@ -81,7 +81,9 @@ jobs:
           path: out/*.apk
 
       # Une release par version (v1.0, v1.1…). Re-pousser la même version remplace l'APK.
+      # Seulement depuis main : une release met à jour le serveur et les téléphones. Ailleurs, l'APK reste en artefact.
       - name: Release GitHub
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ steps.v.outputs.name }}

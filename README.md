@@ -68,6 +68,13 @@
 
 **Importer une trace** (Radar › Classement du jour › 📥) : chacun peut envoyer le fichier d'une journée enregistrée par une autre appli. Le serveur en tire les mêmes stats que le radar, jour par jour, et elles remplacent celles du radar pour cette personne quand elles en disent plus (plus de km). Formats lus : **GPX** (Strava, Slopes, Komoot, OsmAnd…), **TCX** et **FIT** (Garmin, Coros, Suunto, Polar, Wahoo), **KML** (traces horodatées), **Timeline Google Maps** (export du téléphone `Timeline.json`, export iPhone, ou ancien Takeout `Records.json`), compressés en `.gz` ou non. Seuls les jours du séjour sont gardés (une Timeline couvre des années), et seulement les points du domaine skiable s'il y en a. Les points sont ramenés à un toutes les 15 s, le rythme du radar, pour que les stats restent comparables. Pas de connexion directe à Strava : depuis fin 2024, son [contrat d'API](https://support.strava.com/hc/en-us/articles/31798729397773-API-Agreement-Update-How-Data-Appears-on-3rd-Party-Apps) interdit de montrer les données d'un utilisateur à d'autres, ce qui est le principe même du classement. API : `POST /api/import?name=<fichier>` (corps = le fichier), `DELETE /api/import?date=AAAA-MM-JJ`.
 
+**Mode voiture** (Plus › Voiture) : écran plein cadre à gros chiffres, pour un boîtier Android branché à l'écran de la voiture ou un téléphone sur support. Trois infos : la **route restante** et l'heure d'arrivée, la **conso moyenne** du trajet, la **part roulée en électrique** (moteur thermique arrêté). En dessous : vitesse, km, litres, batterie et réservoir quand la voiture les donne. L'écran reste allumé, et l'appli relancée en route revient directement dessus.
+- **Route** : la position GPS est projetée sur l'axe A6 / A43 de Paris à Valfréjus (ou retour), avec des km approchés. Ni réseau ni service externe, mais pas de bouchons ni de déviations : garder Waze ou Maps pour la navigation. La position ne quitte pas l'appareil.
+- **OBD** (Android) : adaptateur ELM327 en Bluetooth classique ou BLE. L'associer dans les réglages d'Android, puis le choisir dans les réglages du mode voiture. Un adaptateur n'accepte souvent qu'une appli à la fois.
+- **Lecture seule** : le code natif refuse toute commande hors d'une courte liste de lectures (modes 01 et 09, sans le numéro de série du véhicule). Rien n'est écrit, aucun défaut n'est effacé.
+- **Conso** : débit d'essence si la voiture le donne (PID 9D ou 5E), sinon estimée depuis l'air aspiré (PID 10, ou 0B et 0F avec un 1,6 L), et affichée « estimée ».
+- **Démo** : des chiffres faux pour voir l'écran sans la voiture. **Relever tout ce que dit la voiture** : note dans les logs les réponses brutes, pour savoir ce qu'un modèle donne vraiment.
+
 **Apparence** : thème **jour / nuit** qui suit le réglage d'Android ou de l'iPhone, ou choisi à la main (Plus › Apparence, ou l'icône palette en haut), et mode **plein soleil** (contraste maximal, gros boutons pour les gants). Palette « station de ski » : bleu glacier, neige, ardoise, couleurs de pistes pour les états.
 
 Toujours visible : bouton **SOS** en haut, bandeaux rouges/jaunes pour un SOS ou une **alerte d'immobilité** (quelqu'un qui ne bouge plus depuis 20 min sur le domaine pendant les heures de ski).
@@ -369,7 +376,7 @@ Le workflow `.github/workflows/android.yml` tourne à chaque push :
 
 1. construit la web app, `cap sync android`, puis `gradlew assembleRelease` (Node 24, JDK 21) ;
 2. signe avec la clé fournie par les **secrets GitHub** : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Sans eux, il signe avec une clé de debug jetable et l'APK ne s'installera pas par-dessus ;
-3. publie la release `v<version>` (version prise dans `package.json`). Re-pousser la même version remplace l'APK.
+3. depuis `main` seulement, publie la release `v<version>` (version prise dans `package.json`). Re-pousser la même version remplace l'APK. Sur une autre branche, l'APK reste en artefact du workflow : ni téléphone ni serveur ne se met à jour.
 
 `versionCode` = majeur × 10000 + mineur × 100 + correctif.
 
@@ -431,6 +438,12 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
+
+### 1.18 — 28 décembre 2026 à 18 h 00
+- 🚗 **Mode voiture** (Plus › Voiture) : écran à gros chiffres avec la route restante jusqu'à Valfréjus, l'heure d'arrivée, la conso moyenne et la part roulée en électrique. S'adapte à un écran large, au téléphone et à l'écran partagé.
+- 🔌 **Adaptateur OBD Bluetooth** (Android, ELM327 classique ou BLE), en **lecture seule**. Reconnexion automatique, trajet gardé si l'appli ou le contact se coupe.
+- Mode démo pour voir l'écran sans la voiture, et relevé de tout ce que la voiture sait dire (dans les logs).
+- Les APK compilés hors de `main` ne sont plus publiés en release.
 
 ### 1.17 — 25 décembre 2026 à 15 h 21
 - 🚗 **Comptes qui ne sont pas des personnes** (la voiture, l'appart) : ils se connectent toujours et restent visibles sur le radar (pratique pour retrouver la voiture), mais ils disparaissent des comptes (payeur, « pour qui », soldes, export, Tricount), du compteur de Génépi et des tournées, des achievements, du classement du jour, du Loto Lose et de l'alerte d'immobilité (une voiture garée ne déclenche plus d'alerte).
