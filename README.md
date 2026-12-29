@@ -440,6 +440,10 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
 
+### 1.19 — 29 décembre 2026 à 18 h 35
+- 🎬 **Le film de mars 2026** en haut de l'onglet Plus : lecteur plein cadre, en portrait, avec une version pour l'écran de la voiture (à regarder à l'arrêt) et une pour les téléphones, choisie toute seule.
+- Le film se lit en ligne (environ 155 Mo par lecture) et reste sur le serveur, réservé aux comptes du séjour : il n'est pas dans ce dépôt.
+
 ### 1.18 — 28 décembre 2026 à 18 h 03
 - 🚗 **Mode voiture** (Plus › Voiture) : écran à gros chiffres avec la route restante jusqu'à Valfréjus, l'heure d'arrivée, la conso moyenne et la part roulée en électrique. S'adapte à un écran large, au téléphone et à l'écran partagé.
 - 🔌 **Adaptateur OBD Bluetooth** (Android, ELM327 classique ou BLE), en **lecture seule**. Reconnexion automatique, trajet gardé si l'appli ou le contact se coupe.
