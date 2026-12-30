@@ -290,7 +290,7 @@ Cloudflare : enregistrement A en mode proxy (nuage orange). Les WebSockets passe
 | `phones[]` | Numéros affichés dans l'écran SOS |
 | `places[]` | Lieux proposés pour les RDV |
 | `vapid` | Clés des notifications push web (iPhone) |
-| `githubToken`, `githubRepo` | Envoi des logs en issues GitHub (token fine-grained, permission Issues en écriture) |
+| `githubToken`, `githubRepo` | Envoi des logs en issues GitHub, par le serveur seulement (aucun jeton sur les téléphones). Token fine-grained limité au dépôt, permission **Issues : Read and write**. Si GitHub refuse ou si le jeton manque, les logs sont gardés dans `data/logs/` sur le serveur et l'écran admin le signale |
 | `seed[]` | Ops appliquées au premier démarrage (ex. dépenses déjà faites) |
 | `avalancheUrl`, `webcamUrl`, `pistesUrl` | Liens du bulletin |
 | `users[].person` | `false` pour un compte qui n'est pas une personne (téléphone qui reste dans la voiture, tablette de l'appart…) : il se connecte et apparaît sur le radar, mais ne compte ni dans les comptes, ni dans le Génépi, ni dans les classements et achievements, ni au Loto, ni dans Tricount, ni dans l'alerte d'immobilité. Sans ce réglage, un compte dont l'emoji est un véhicule, une maison ou un appareil (🚗 🚙 🏠 🏡 📱 💻 …) est traité pareil ; `person: true` force le contraire |
@@ -439,6 +439,10 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
+
+### 1.20 — 30 décembre 2026 à 19 h 57
+- 🪵 **Envoyer les logs marche pour tout le monde** : personne n'a besoin de jeton sur son téléphone, c'est toujours le serveur qui ouvre l'issue GitHub avec le sien. Si GitHub refuse ce jeton (« Resource not accessible by personal access token » : il lui manque le droit Issues en écriture) ou s'il manque, les logs ne sont plus perdus : le serveur les garde dans `data/logs/`, le téléphone affiche « Logs reçus par le serveur », et l'écran admin indique combien attendent et pourquoi.
+- Nouvel essai sans l'étiquette `logs` quand GitHub la refuse.
 
 ### 1.19 — 29 décembre 2026 à 18 h 35
 - 🎬 **Le film de mars 2026** en haut de l'onglet Plus : lecteur plein cadre, en portrait, avec une version pour l'écran de la voiture (à regarder à l'arrêt) et une pour les téléphones, choisie toute seule.

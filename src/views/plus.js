@@ -166,7 +166,7 @@ async function sendLogs() {
       h('button', { class: 'btn big', onclick: async () => {
         try {
           const r = await req('/api/logs', { method: 'POST', body: { text: getLogs(), version: APP_VERSION, device: await deviceInfo(), note: note.value } });
-          toast(`Logs envoyés (issue #${r.number}) 👍`);
+          toast(r.number ? `Logs envoyés (issue #${r.number}) 👍` : 'Logs reçus par le serveur 👍 (gardés sur SuperNAS, GitHub les a refusés)');
           clearLogs();
           close();
         } catch (e) { toast('Envoi raté : ' + e.message); }

@@ -353,6 +353,7 @@ function adminInfo() {
     globalLockUntil: globalUntil > now ? globalUntil : null,
     autoupdate: lastAutoUpdate(),
     export: meta.exportLast || null,
+    logsKept: meta.logsKept || null,
     tricount: tricount.status(meta),
     pistes: (({ source, updated, error, lifts, trails }) => ({ source, updated, error, lifts: lifts.length, trails: trails.length }))(pistes.info(parisNow().date)),
     audit: auditLog.slice(-400).reverse()
@@ -967,18 +968,39 @@ setTimeout(webcamTick, 3000);
 setInterval(webcamTick, 10 * 60e3);
 
 // ---------- Logs vers GitHub ----------
+// Logs « comme d'hab » : le téléphone envoie au serveur, et c'est le serveur qui ouvre l'issue GitHub avec SON jeton
+// (githubToken dans la config) : personne n'a de jeton sur son téléphone. Si GitHub refuse (jeton absent, expiré ou
+// sans le droit « Issues : lecture et écriture »), les logs ne sont pas perdus : ils sont gardés sur le serveur,
+// dans data/logs/, et l'écran admin le signale.
+const LOGS_DIR = path.join(DATA, 'logs');
+function keepLogs(user, title, body, why) {
+  fs.mkdirSync(LOGS_DIR, { recursive: true });
+  const file = path.join(LOGS_DIR, `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${String(user).replace(/[^a-z0-9_-]/gi, '')}.md`);
+  fs.writeFileSync(file, `# ${title}\n\n${body}`);
+  meta.logsKept = { at: Date.now(), file, why, count: (meta.logsKept?.count || 0) + 1 }; save();
+  audit('admin', user, `logs gardés sur le serveur (${why})`);
+  return { ok: true, kept: path.basename(file), why };
+}
 async function sendLogs(user, { text = '', version = '?', device = '?', note = '' }) {
-  if (!cfg.githubToken) return { ok: false, error: 'githubToken absent de la config serveur' };
   const title = `[logs] ${nameOf(user)} · v${version} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
   const body = `**Utilisateur** : ${nameOf(user)}\n**Version** : ${version}\n**Appareil** : ${device}\n${note ? `**Note** : ${note}\n` : ''}\n\`\`\`text\n${String(text).slice(-60000)}\n\`\`\`\n`;
-  const r = await fetch(`https://api.github.com/repos/${settings.githubRepo}/issues`, {
+  if (!cfg.githubToken) return keepLogs(user, title, body, 'pas de githubToken dans la config du serveur');
+  const post = (withLabel) => fetch(`https://api.github.com/repos/${settings.githubRepo}/issues`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${cfg.githubToken}`, Accept: 'application/vnd.github+json', 'User-Agent': 'genepi-ops', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, body, labels: ['logs'] })
+    body: JSON.stringify(withLabel ? { title, body, labels: ['logs'] } : { title, body }),
+    signal: AbortSignal.timeout(20000)
   });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { log('logs github', r.status, j.message); return { ok: false, error: j.message || r.status }; }
-  return { ok: true, url: j.html_url, number: j.number };
+  try {
+    let r = await post(true);
+    if (r.status === 403 || r.status === 422) r = await post(false); // l'étiquette demande parfois plus de droits
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) return { ok: true, url: j.html_url, number: j.number };
+    log('logs github', r.status, j.message);
+    return keepLogs(user, title, body, `GitHub refuse le jeton du serveur : ${j.message || r.status}`);
+  } catch (e) {
+    return keepLogs(user, title, body, `GitHub injoignable : ${e.message}`);
+  }
 }
 
 function log(...a) { console.log(new Date().toISOString(), ...a); }

@@ -34,6 +34,7 @@ export function openAdmin() {
       h('p', {}, d.autoupdate ? `🤖 Mise à jour auto : ${d.autoupdate}` : '🤖 Mise à jour auto : pas encore servi (webhook GitHub)'),
       h('p', {}, d.export ? `💾 Export des comptes : ${d.export.date} à ${hhmm(d.export.at)} (${d.export.dir})` : '💾 Export des comptes : pas encore fait (tous les jours à 6 h)'),
       h('button', { class: 'btn small', onclick: async () => { try { const r = await req('/api/admin/export', { method: 'POST', body: {} }); toast('Exporté dans ' + r.dir); load(); } catch (e) { toast('❌ ' + e.message); } } }, '💾 Exporter maintenant'),
+      d.logsKept ? h('p', {}, `🪵 ${d.logsKept.count} envoi(s) de logs gardé(s) sur le serveur (data/logs), dernier ${ago(d.logsKept.at)} : ${d.logsKept.why}`) : null,
       tricountBlock(d.tricount, load),
       d.pistes && h('p', {}, d.pistes.error && !d.pistes.updated ? `⛷️ État des pistes : ⚠️ ${d.pistes.error}` : d.pistes.updated ? `⛷️ État des pistes : ${d.pistes.lifts} remontées, ${d.pistes.trails} pistes (${d.pistes.source === 'lumiplay' ? 'carte interactive' : 'bulletin'}, ${hhmm(d.pistes.updated)})${d.pistes.error ? ` · ⚠️ ${d.pistes.error}` : ''}` : '⛷️ État des pistes : pas encore récupéré'),
       s.storage && h('p', {}, s.storage === 'mariadb' ? `🗄️ MariaDB · séjour « ${s.sejour} »${s.pendingWrites ? ` · ⚠️ ${s.pendingWrites} écriture(s) en attente (base injoignable ?)` : ''}` : '🗄️ Fichier state.json (pas de base configurée)'),
