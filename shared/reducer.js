@@ -34,7 +34,7 @@ export function emptyState() {
     loto: {}, // date -> { podium: [1er loser, 2e, 3e], note, by, ts } : Loto Lose du soir au Celtic
     planPoints: {}, // id -> { x, y, lat, lon, label, by, ts } : calage du plan des pistes
     venues: {}, // nom du bar -> { lat, lon, by, ts } (calibré depuis l'appli)
-    msgs: [] // messages rapides (montre) : { id, by, text, ts }, 50 derniers
+    msgs: [] // tchat (appli + messages rapides de la montre) : { id, by, text, ts }, 200 derniers
   };
 }
 
@@ -129,7 +129,7 @@ export function apply(state, op) {
       break;
     case 'msg.add': {
       const list = (state.msgs ||= []);
-      if (!byId(list, d.id)) { list.push({ id: d.id, by: d.by, text: String(d.text || '').slice(0, 80), ts: d.ts }); if (list.length > 50) list.splice(0, list.length - 50); }
+      if (!byId(list, d.id)) { list.push({ id: d.id, by: d.by, text: String(d.text || '').slice(0, 300), ts: d.ts }); if (list.length > 200) list.splice(0, list.length - 200); }
       break;
     }
     case 'risk.set':

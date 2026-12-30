@@ -12,6 +12,7 @@ import * as webcam from './views/webcam.js';
 import * as pistes from './views/pistes.js';
 import * as plus from './views/plus.js';
 import { resumeVoiture } from './views/voiture.js';
+import { openTchat, unread } from './views/tchat.js';
 import { watchAchievements } from './achievements-ui.js';
 import { icon } from './icons.js';
 import { initTheme } from './theme.js';
@@ -54,7 +55,7 @@ const TABS = [
 ];
 // Onglet demandé par une notif (ex. bulletin du matin -> /?tab=webcam), sinon le dernier ouvert.
 const askedTab = new URLSearchParams(location.search).get('tab');
-let current = askedTab || localStorage.getItem('genepi.tab') || 'radar';
+let current = (askedTab !== 'tchat' && askedTab) || localStorage.getItem('genepi.tab') || 'radar';
 if (askedTab) history.replaceState(null, '', location.pathname);
 const panes = {};
 let titleEl, subEl;
@@ -66,8 +67,13 @@ function start() {
   const banner = h('div', { class: 'banners' });
   titleEl = h('div', { class: 'appbar-title' });
   subEl = h('div', { class: 'appbar-sub' });
+  const badge = h('span', { class: 'tchat-badge', hidden: true });
+  const tchatBtn = h('button', { class: 'icon-btn tchat-btn', title: 'Tchat', 'aria-label': 'Tchat', onclick: () => openTchat() }, icon('chat'), badge);
+  const drawBadge = () => { const n = unread(); badge.hidden = !n; badge.textContent = n > 9 ? '9+' : String(n); };
+  subscribe(drawBadge); drawBadge();
   const header = h('header', { class: 'appbar' },
     h('div', { class: 'appbar-text' }, titleEl, subEl),
+    tchatBtn,
     h('button', { class: 'icon-btn', title: 'Apparence', 'aria-label': 'Apparence', onclick: () => plus.openAppearance() }, icon('palette')),
     h('button', { class: 'sos-btn', onclick: () => plus.openSOS() }, icon('sos', 18), 'SOS'));
   const main = h('main', {});
@@ -123,11 +129,12 @@ function start() {
 
   setupNotifications();
   // Toucher une notif qui vise un onglet : Android (notif locale) et web app (service worker).
-  onNotifTab((tab) => TABS.some((t) => t.id === tab) && select(tab));
+  const openTab = (tab) => (tab === 'tchat' ? openTchat() : TABS.some((t) => t.id === tab) && select(tab));
+  onNotifTab(openTab);
   navigator.serviceWorker?.addEventListener?.('message', (e) => {
     if (e.data?.type !== 'open') return;
     const tab = new URL(e.data.url, location.origin).searchParams.get('tab');
-    if (tab && TABS.some((t) => t.id === tab)) select(tab);
+    if (tab) openTab(tab);
   });
   connect();
   refresh().catch((e) => log('warn', 'premier chargement', e.message));
@@ -135,6 +142,7 @@ function start() {
   checkUpdate();
   setTimeout(whatsNew, 1500);
   setTimeout(iphoneWebOnboarding, 2500);
+  if (askedTab === 'tchat') setTimeout(openTchat, 300);
   onResume(() => { refresh().catch(() => {}); flush(); });
   setInterval(() => { if (current === 'radar' && document.visibilityState === 'visible') radar.update(); else dirty.add('radar'); }, 60e3); // rafraîchit les "il y a X min"
 }

@@ -1,4 +1,5 @@
 // Tout ce qui touche au téléphone : GPS, notifications, mises à jour, partage de fichiers.
+import { tchatOpen } from './views/tchat.js';
 import { registerPlugin, Capacitor } from '@capacitor/core';
 const isIOS = Capacitor.getPlatform() === 'ios';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -157,12 +158,12 @@ export async function setupNotifications() {
 // Pas de notif en double : si ce compte reçoit déjà les push du serveur (web app iPhone ajoutée à l'écran
 // d'accueil), le serveur s'en charge ; ici on se contente du bandeau dans l'appli.
 const serverPushes = () => store.pushOn || (!isNative && LS.get('webpush', false));
-export async function notify(title, body, { urgent = false } = {}) {
+export async function notify(title, body, { urgent = false, tab } = {}) {
   if (serverPushes()) {
     // rien : la notif système vient du serveur
   } else if (isNative) {
     try {
-      await LocalNotifications.schedule({ notifications: [{ id: notifId++, title, body, channelId: urgent ? 'alertes' : 'bande' }] });
+      await LocalNotifications.schedule({ notifications: [{ id: notifId++, title, body, channelId: urgent ? 'alertes' : 'bande', extra: tab ? { tab } : undefined }] });
     } catch (e) { log('warn', 'notif', e); }
   } else if ('Notification' in window && Notification.permission === 'granted') {
     const reg = await navigator.serviceWorker?.getRegistration();
@@ -179,7 +180,7 @@ export function notifyOp(op) {
     case 'sos.add': return notify(`🆘 SOS ${nameOf(d.user)}`, 'Ouvre le radar pour voir sa position', { urgent: true });
     case 'alert.add': return notify(`⚠️ ${nameOf(d.user)} ne bouge plus`, 'Immobile depuis 20 min. Chute ou pause bar ?', { urgent: true });
     case 'loto.set': return notify('🎱 Loto Lose : le podium des losers', (d.podium || []).map((u, i) => `${['🥇', '🥈', '🥉'][i]} ${nameOf(u)}`).join('  '));
-    case 'msg.add': return notify(`💬 ${nameOf(d.by)}`, d.text || '');
+    case 'msg.add': return tchatOpen() ? undefined : notify(`💬 ${nameOf(d.by)}`, d.text || '', { tab: 'tchat' });
     case 'tournee.start': return; // géré par l'écran de tournée
   }
 }

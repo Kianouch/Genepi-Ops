@@ -65,6 +65,7 @@
 | 🚡 **Pistes** | **Compte à rebours avant la dernière montée de la télécabine** tout en haut, en **vert** (plus d'1 h, large), **orange** (20 min à 1 h, rapproche-toi) ou **rouge** (moins de 20 min, fonce), à la seconde près sous l'heure ; puis fermeture des remontées et dernière descente. Horaires officiels de la station (19/12 au 06/02 : 9 h – 16 h 15, dernière montée 16 h, dernière descente 16 h 30 ; 07/02 au 09/04 : 9 h – 16 h 45, 16 h 30, 17 h). Ensuite l'état de chaque remontée et piste (ouvert, fermé, prévu, horaires), lu par le serveur sur le bulletin Lumiplan de Valfréjus toutes les 10 min (7 h à 19 h), et un lien vers le plan des pistes en direct. |
 | 📷 **Webcam** | Webcam Skaping de **Punta Bagna** (2 737 m) : dernière photo en grand (le panorama défile du doigt, plein écran au toucher), curseur pour revoir les photos du jour et de la veille, autres caméras de Valfréjus (Plateau d'Arrondaz, Petit Vallon, départ télécabine), lien vers le direct Skaping. Le serveur récupère les photos toutes les 10 min de 6 h à 21 h. La notif météo de 8 h ouvre cet onglet. |
 | ⋯ **Plus** | **SOS** et numéros d'urgence, moments épiques (pour retrouver les rushes GoPro). **Réglages** dans une page à part (apparence, partage de position, notifications, mises à jour, logs, serveur, compte) et **Admin** (écran admin, calage du plan, bars). |
+| 💬 **Tchat** (bulle en haut, à côté de SOS) | Fil de la bande, à part de WhatsApp : **messages rapides en un appui** (« 🚡 Au télésiège », « ⬇️ On se retrouve en bas », « 🍺 Pause bière », « 🏃 J'arrive », « 🚽 Aller-retour appart, partez sans moi »…) et texte libre. Notif chez les autres, pastille des non-lus. Les messages rapides de la montre y arrivent aussi. 200 derniers messages gardés. |
 
 **Importer une trace** (Radar › Classement du jour › 📥) : chacun peut envoyer le fichier d'une journée enregistrée par une autre appli. Le serveur en tire les mêmes stats que le radar, jour par jour, et elles remplacent celles du radar pour cette personne quand elles en disent plus (plus de km). Formats lus : **GPX** (Strava, Slopes, Komoot, OsmAnd…), **TCX** et **FIT** (Garmin, Coros, Suunto, Polar, Wahoo), **KML** (traces horodatées), **Timeline Google Maps** (export du téléphone `Timeline.json`, export iPhone, ou ancien Takeout `Records.json`), compressés en `.gz` ou non. Seuls les jours du séjour sont gardés (une Timeline couvre des années), et seulement les points du domaine skiable s'il y en a. Les points sont ramenés à un toutes les 15 s, le rythme du radar, pour que les stats restent comparables. Pas de connexion directe à Strava : depuis fin 2024, son [contrat d'API](https://support.strava.com/hc/en-us/articles/31798729397773-API-Agreement-Update-How-Data-Appears-on-3rd-Party-Apps) interdit de montrer les données d'un utilisateur à d'autres, ce qui est le principe même du classement. API : `POST /api/import?name=<fichier>` (corps = le fichier), `DELETE /api/import?date=AAAA-MM-JJ`.
 
@@ -440,6 +441,11 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
 
+### 1.21 — 30 décembre 2026 à 21 h 10
+- 💬 **Tchat de la bande** : bouton bulle en haut, à côté de SOS, avec une pastille des messages non lus. Messages rapides en un appui (gants compatibles) et texte libre jusqu'à 300 caractères. Les autres reçoivent une notif ; la toucher ouvre le tchat.
+- 🚽 Message rapide « Aller-retour appart, partez sans moi », pour ne pas se faire attendre au télésiège.
+- Même fil que les messages rapides de la montre (op `msg.add`) : le serveur en garde maintenant 200.
+
 ### 1.20 — 30 décembre 2026 à 19 h 57
 - 🪵 **Envoyer les logs marche pour tout le monde** : personne n'a besoin de jeton sur son téléphone, c'est toujours le serveur qui ouvre l'issue GitHub avec le sien. Si GitHub refuse ce jeton (« Resource not accessible by personal access token » : il lui manque le droit Issues en écriture) ou s'il manque, les logs ne sont plus perdus : le serveur les garde dans `data/logs/`, le téléphone affiche « Logs reçus par le serveur », et l'écran admin indique combien attendent et pourquoi.
 - Nouvel essai sans l'étiquette `logs` quand GitHub la refuse.
@@ -490,7 +496,7 @@ Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.2
 
 ### 1.11 + montre 0.1 alpha — 17 décembre 2026 à 23 h 30
 - ⌚ **Première version de l'appli montre** (Wear OS, Galaxy Watch), dans `wear/` : tournée en deux taps avec compte à rebours qui vibre, messages rapides à la bande, boussole vers chaque pote (distance, altitude, âge de la position), écran du jour (dernière montée télécabine, météo, risque), SOS par appui long, tuile et raccourci « Tournée ! » pour le bouton Action. Publiée à part, en préversion `montre-v0.1`.
-- 💬 **Messages rapides** (nouvelle op `msg.add`) : notif sur les téléphones (locale sur Android, push web sur iPhone), gardés côté serveur (50 derniers).
+- 💬 **Messages rapides** (nouvelle op `msg.add`) : notif sur les téléphones (locale sur Android, push web sur iPhone), gardés côté serveur (50 derniers ; 200 depuis la 1.21).
 - Serveur : `/api/montre`, un résumé léger pour la montre (potes, positions, RDV, SOS, alertes, messages, météo, horaires de la télécabine).
 - Le webhook ignore les releases de la montre (préversions `montre-…`) : pas de mise à jour du serveur pour rien. Les builds téléphone et iPhone ignorent `wear/`.
 

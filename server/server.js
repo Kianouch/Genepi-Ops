@@ -162,7 +162,7 @@ function notifText(op) {
     case 'sos.add': return { title: `🆘 SOS ${nameOf(d.user)}`, body: 'Ouvre l\'appli pour voir sa position', urgent: true };
     case 'alert.add': return { title: `⚠️ ${nameOf(d.user)} ne bouge plus`, body: 'Immobile depuis 20 min sur le domaine. Chute ou pause bar ?', urgent: true };
     case 'loto.set': return { title: '🎱 Loto Lose : le podium des losers', body: (d.podium || []).map((u, i) => `${['🥇', '🥈', '🥉'][i]} ${nameOf(u)}`).join('  ') };
-    case 'msg.add': return { title: `💬 ${nameOf(d.by)}`, body: String(d.text || '') };
+    case 'msg.add': return { title: `💬 ${nameOf(d.by)}`, body: String(d.text || ''), url: '/?tab=tchat' };
     case 'tournee.start': return { title: d.kind === 'fat' ? '🍺 Tournée de Fart !' : d.kind === 'biere' ? `🍻 Tournée de bière${d.venue ? ' au ' + d.venue : ''} !` : '🥃 Tournée !', body: `${nameOf(d.by)} lance une tournée, sortez les verres` };
   }
   return null;
