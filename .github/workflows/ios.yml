@@ -83,20 +83,19 @@ jobs:
           name: genepi-ops-ipa-${{ steps.v.outputs.name }}
           path: out/*.ipa
 
-      # Même release que l'APK (v0.1.x). L'APK et l'IPA sont construits en parallèle : on réessaie si la release
-      # n'existe pas encore ou vient d'être créée par l'autre build.
+      # La release est créée par SuperNAS avec l'APK : on l'attend, sans jamais la créer (sinon les téléphones Android
+      # et le serveur verraient une version sans APK). Pas de release au bout de 20 min : relancer ce workflow après.
       - name: Release GitHub
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ steps.v.outputs.name }}
         run: |
-          for i in 1 2 3 4 5 6; do
+          for i in $(seq 1 40); do
             if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$TAG" out/*.ipa --clobber -R "$GITHUB_REPOSITORY" && exit 0
-            else
-              gh release create "$TAG" out/*.ipa -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Génépi Ops ${{ steps.v.outputs.name }}" \
-                --notes "APK Android + IPA iPhone (à installer avec Sideloadly)." && exit 0
             fi
-            sleep 20
+            sleep 30
           done
+          echo "::error::Release $TAG absente : publier l'APK depuis SuperNAS, puis relancer ce workflow."
           exit 1
