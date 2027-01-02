@@ -1,8 +1,10 @@
 name: APK Android
 
+# Les versions sont compilées, signées et publiées depuis SuperNAS. Ici : vérification des branches,
+# et secours à la main (« Run workflow » sur main) si SuperNAS n'est pas disponible.
 on:
   push:
-    branches: ['**']
+    branches: ['**', '!main']
     paths-ignore: ['**.md', 'wear/**', '.github/workflows/wear.yml']
   workflow_dispatch:
 
@@ -81,9 +83,9 @@ jobs:
           path: out/*.apk
 
       # Une release par version (v1.0, v1.1…). Re-pousser la même version remplace l'APK.
-      # Seulement depuis main : une release met à jour le serveur et les téléphones. Ailleurs, l'APK reste en artefact.
+      # Seulement à la main, depuis main : une release met à jour le serveur et les téléphones. Ailleurs, l'APK reste en artefact.
       - name: Release GitHub
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ steps.v.outputs.name }}

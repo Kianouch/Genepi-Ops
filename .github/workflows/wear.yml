@@ -2,10 +2,8 @@ name: APK montre (Wear OS)
 
 # Appli montre : projet Gradle à part dans wear/, sa propre version (wear/app/build.gradle), même clé que le téléphone.
 # Publiée en préversion « montre-v<version> » : l'appli téléphone (releases/latest) et le serveur (webhook) l'ignorent.
+# Compilée et publiée depuis SuperNAS. Ici : secours à la main seulement (« Run workflow » sur main).
 on:
-  push:
-    branches: [main]
-    paths: ['wear/**', '.github/workflows/wear.yml']
   workflow_dispatch:
 
 permissions:

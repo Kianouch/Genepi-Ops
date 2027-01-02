@@ -375,17 +375,17 @@ puis `systemctl restart genepi-ops`. Les comptes sont reliés aux membres Tricou
 
 ## Compiler et publier l'APK
 
-Le workflow `.github/workflows/android.yml` tourne à chaque push :
+Les versions Android (téléphone et montre) sont compilées, signées et publiées **depuis SuperNAS**, par un script local qui part toujours d'un clone neuf de `main`. Il vérifie la signature, l'identifiant et la version avant de créer la release `v<version>` (version prise dans `package.json`).
 
-1. construit la web app, `cap sync android`, puis `gradlew assembleRelease` (Node 24, JDK 21) ;
-2. signe avec la clé fournie par les **secrets GitHub** : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Sans eux, il signe avec une clé de debug jetable et l'APK ne s'installera pas par-dessus ;
-3. depuis `main` seulement, publie la release `v<version>` (version prise dans `package.json`). Re-pousser la même version remplace l'APK. Sur une autre branche, l'APK reste en artefact du workflow : ni téléphone ni serveur ne se met à jour.
+- **Branches** : `.github/workflows/android.yml` compile l'APK en artefact, sans rien publier.
+- **iPhone** : `.github/workflows/ios.yml` compile à chaque push sur `main`, attend la release créée par SuperNAS (20 min au plus) et y ajoute l'IPA.
+- **Secours** si SuperNAS est indisponible : lancer à la main le workflow Android ou montre sur `main` (« Run workflow »). Il signe avec les **secrets GitHub** (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) et publie.
 
 `versionCode` = majeur × 10000 + mineur × 100 + correctif.
 
-**Sortir une version** : monter `version` dans `package.json`, ajouter l'entrée du changelog ci-dessous, pousser. Les téléphones la proposent au démarrage suivant.
+**Sortir une version** : monter `version` dans `package.json`, ajouter l'entrée du changelog ci-dessous, pousser sur `main`, puis lancer la publication sur SuperNAS. Les téléphones la proposent au démarrage suivant.
 
-**Appli montre** : le workflow `.github/workflows/wear.yml` tourne quand `wear/` change. Projet Gradle à part (Java, sans Capacitor), sa propre version (`montreVersion` dans `wear/app/build.gradle`), même clé de signature. Il publie une **préversion** `montre-v<version>` : l'appli téléphone (qui lit `releases/latest`) et le webhook du serveur l'ignorent. Inversement, les workflows du téléphone ignorent `wear/`.
+**Appli montre** : publiée depuis SuperNAS elle aussi, `.github/workflows/wear.yml` ne sert que de secours. Projet Gradle à part (Java, sans Capacitor), sa propre version (`montreVersion` dans `wear/app/build.gradle`), même clé de signature. Elle sort en **préversion** `montre-v<version>` : l'appli téléphone (qui lit `releases/latest`) et le webhook du serveur l'ignorent. Inversement, les workflows du téléphone ignorent `wear/`.
 
 Le dépôt est en objets **SHA-256** : `actions/checkout` ne sait pas le récupérer, d'où le `git clone` manuel dans le workflow.
 
