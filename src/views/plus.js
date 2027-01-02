@@ -1,7 +1,7 @@
 import { h, fill, sheet, toast, hhmm, dayLabel } from '../ui.js';
-import { store, dispatch, nameOf, serverNow, isNative, logout, req, pendingCount, LS, BASE } from '../api.js';
+import { store, dispatch, nameOf, serverNow, isNative, PLATFORM, logout, req, pendingCount, LS, BASE } from '../api.js';
 import { parisNow } from '../../shared/compute.js';
-import { APP_VERSION, checkUpdate, deviceInfo, enableWebPush, sharing, currentPosition } from '../native.js';
+import { APP_VERSION, checkUpdate, deviceInfo, enableWebPush, sharing, checkNotifs, notifStatus, currentPosition } from '../native.js';
 import { getLogs, clearLogs, errorCount } from '../log.js';
 import { momentEpique } from './radar.js';
 import { VENUES } from './genepi.js';
@@ -71,6 +71,7 @@ export function update() {
 function openSettings() {
   sheet('Réglages', (close) => {
     const wrap = h('div');
+    let notifSub = 'Vérifier et envoyer une notif d\'essai';
     const render = () => {
       const me = store.users.find((u) => u.id === store.me);
       const why = sharing.on ? 'Les potes te voient sur le radar' : 'Tu es invisible sur le radar';
@@ -80,6 +81,7 @@ function openSettings() {
           rowLink({ ic: 'palette', title: 'Apparence', sub: appearanceLabel(), onclick: () => openAppearance(render) }),
           rowLink({ ic: 'share', tone: 'success', title: 'Partager ma position', sub: why, onclick: () => { sharing.on = !sharing.on; render(); update(); }, right: switchEl(sharing.on, (v) => { sharing.on = v; render(); update(); }) }),
           !isNative ? rowLink({ ic: 'bell', tone: 'accent', title: 'Notifications', sub: LS.get('webpush', false) ? 'Actives (toucher pour réactiver)' : 'À activer pour les SOS, RDV et tournées', onclick: enableWebPush }) : null,
+          PLATFORM === 'android' ? rowLink({ ic: 'bell', tone: 'accent', title: 'Notifications', sub: notifSub, onclick: checkNotifs }) : null,
           !isAdmin() ? rowLink({ ic: 'bar', tone: 'accent', title: 'Bars', sub: 'Détection auto des tournées de bière', onclick: openVenues }) : null),
         h('h3', {}, 'Appli'),
         h('div', { class: 'group' },
@@ -92,6 +94,11 @@ function openSettings() {
           rowLink({ ic: 'logout', tone: 'danger', title: 'Se déconnecter', onclick: () => { close(); logout(); }, cls: 'danger-text', right: null })));
     };
     render();
+    notifStatus().then((s) => {
+      if (!s) return;
+      notifSub = !s.allowed ? '⚠️ Bloquées par Android (toucher pour réparer)' : !s.battery ? '⚠️ Coupées quand le téléphone dort (toucher pour réparer)' : s.ok ? 'Actives, même appli fermée (toucher pour tester)' : 'Connexion au serveur en cours…';
+      render();
+    }).catch(() => {});
     return wrap;
   });
 }

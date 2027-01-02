@@ -141,7 +141,8 @@ function auth(req, url) {
 
 // ---------- Web push (iPhone en web app) ----------
 if (cfg.vapid) webpush.setVapidDetails('mailto:' + (cfg.vapid.contact || 'genepi@example.com'), cfg.vapid.publicKey, cfg.vapid.privateKey);
-async function pushTo(exceptUser, payload) {
+async function pushTo(exceptUser, payload, { android = true, only } = {}) {
+  if (android) logNotif(exceptUser, payload, only);
   if (!cfg.vapid) return;
   const body = JSON.stringify(payload);
   // Tous les téléphones en parallèle : un service de push lent ne retarde plus les autres.
@@ -152,6 +153,40 @@ async function pushTo(exceptUser, payload) {
       else log('push', e.statusCode || e.message);
     }
   })));
+}
+
+// ---------- Notifs Android (service BandeService de l'appli, sans Firebase) ----------
+// Le téléphone garde une requête GET /api/notifs ouverte ; on y répond dès qu'il y a une notif pour lui, sinon au
+// bout de `wait` secondes. Les dernières notifs sont gardées (meta) : un téléphone hors réseau rattrape au retour.
+const notifWaiters = new Set();
+function logNotif(except, { title, body, urgent, url }, only) {
+  const now = Date.now();
+  const n = Math.max(now, (meta.notifN || 0) + 1); // numéro croissant, même après une perte d'état
+  meta.notifN = n;
+  const tab = url ? new URL(url, 'http://x').searchParams.get('tab') : null;
+  meta.notifs = [...(meta.notifs || []), { n, ts: now, except: except || null, only: only || null, title, body, urgent: !!urgent, tab }].slice(-60);
+  save();
+  for (const w of [...notifWaiters]) w();
+}
+const notifsFor = (me, since) => (meta.notifs || []).filter((x) => x.n > since && x.except !== me && (!x.only || x.only.includes(me)))
+  .map(({ n, ts, title, body, urgent, tab }) => ({ n, ts, title, body, urgent, tab }));
+function waitNotifs(req, res, me, url) {
+  const last = meta.notifN || 0;
+  const asked = Number(url.searchParams.get('since') ?? -1);
+  // Premier appel (-1), ou numéro plus grand que le nôtre (base repartie de zéro) : on part de maintenant.
+  const since = Number.isFinite(asked) && asked >= 0 && asked <= last ? asked : null;
+  const wait = Math.min(Math.max(Number(url.searchParams.get('wait')) || 0, 0), 300) * 1000;
+  // En-têtes envoyés tout de suite : le téléphone sait que la ligne est ouverte et peut dormir.
+  res.writeHead(200, { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
+  res.flushHeaders();
+  const answer = (notifs) => res.end(JSON.stringify({ now: Date.now(), last: meta.notifN || 0, notifs }));
+  const ready = since === null ? [] : notifsFor(me, since);
+  if (since === null || ready.length || !wait) return answer(ready);
+  const stop = () => { clearTimeout(timer); notifWaiters.delete(wake); };
+  const wake = () => { const l = notifsFor(me, since); if (l.length) { stop(); answer(l); } };
+  const timer = setTimeout(() => { stop(); answer([]); }, wait);
+  notifWaiters.add(wake);
+  res.on('close', stop);
 }
 
 const nameOf = (id) => users.find((u) => u.id === id)?.name || id;
@@ -183,7 +218,7 @@ function commit(op, fromUser) {
   scheduleAchievements(); // les achievements perso portent aussi sur dépenses, moments, RDV, SOS
   if (NOTIFY_TYPES.has(op.type)) {
     const n = notifText(op);
-    if (n) pushTo(op.type === 'alert.add' ? null : fromUser, { ...n, seq: state.seq });
+    if (n) pushTo(op.type === 'alert.add' ? null : fromUser, { ...n, seq: state.seq }, { only: op.type === 'tournee.start' ? op.data.for : undefined });
   }
   return true;
 }
@@ -632,6 +667,12 @@ const server = http.createServer(async (req, res) => {
         }
         return send(res, 200, { ok: true });
       }
+      if (p === '/api/notifs') return waitNotifs(req, res, me, url);
+      // Notif d'essai, à soi-même, 15 s plus tard : le temps de fermer l'appli.
+      if (p === '/api/notifs/test' && req.method === 'POST') {
+        setTimeout(() => logNotif(null, { title: '🔔 Notif d\'essai', body: 'Reçue même appli fermée. Santé !' }, [me]), 15e3);
+        return send(res, 200, { ok: true });
+      }
       if (p === '/api/logs' && req.method === 'POST') {
         const b = await json(req);
         const r = await sendLogs(me, b);
@@ -904,7 +945,7 @@ setInterval(() => {
   const [rh, rm] = L.remind.split(':').map(Number);
   if (date >= L.from && date <= L.until && hour === rh && minute >= rm && minute < rm + 5 && meta.lotoSent !== date) {
     meta.lotoSent = date; save();
-    pushTo(null, { title: `🎱 Loto Lose à ${L.time.replace(':', ' h ')} au ${L.place} !`, body: 'Inratable. Qui sera le roi des losers ce soir ?' });
+    pushTo(null, { title: `🎱 Loto Lose à ${L.time.replace(':', ' h ')} au ${L.place} !`, body: 'Inratable. Qui sera le roi des losers ce soir ?' }, { android: false });
   }
 }, 60e3);
 
@@ -945,7 +986,7 @@ setInterval(() => {
     meta.bulletinSent = date; save();
     const d = bulletin.days.find((x) => x.date === date);
     const risk = state.risk[date]?.value;
-    pushTo(null, { url: '/?tab=webcam', title: '☀️ Bulletin du matin', body: d ? `${d.sky}, ${Math.round(d.tminHaut)}/${Math.round(d.tmaxHaut)}° en haut, ${d.snowfallHaut || 0} cm de fraîche` + (risk ? `, risque ${risk}/5` : '') : 'Ouvre l\'appli' });
+    pushTo(null, { url: '/?tab=webcam', title: '☀️ Bulletin du matin', body: d ? `${d.sky}, ${Math.round(d.tminHaut)}/${Math.round(d.tmaxHaut)}° en haut, ${d.snowfallHaut || 0} cm de fraîche` + (risk ? `, risque ${risk}/5` : '') : 'Ouvre l\'appli' }, { android: false });
   }
 }, 60e3);
 

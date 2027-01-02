@@ -84,7 +84,10 @@ export async function login(user, code) {
   LS.set('lastNotified', 1e12); // pas de rafale de vieilles notifs au premier lancement
   location.reload();
 }
-export function logout() {
+let onLogout = null;
+export const beforeLogout = (fn) => { onLogout = fn; };
+export async function logout() {
+  try { await onLogout?.(); } catch (e) { log('warn', 'déconnexion', e.message); }
   localStorage.removeItem('genepi.session');
   localStorage.removeItem('genepi.cache');
   location.reload();

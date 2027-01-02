@@ -10,6 +10,11 @@ export const QUICK = [
 
 let openNow = false;
 export const tchatOpen = () => openNow;
+// Prévient le service de notifs Android : pas de notif pour un message affiché à l'écran.
+let tchatHook = null;
+export const onTchat = (fn) => { tchatHook = fn; };
+const tell = () => tchatHook?.(openNow && document.visibilityState === 'visible');
+document.addEventListener('visibilitychange', tell);
 const msgs = () => store.state?.msgs || [];
 const lastTs = () => msgs().reduce((m, x) => Math.max(m, x.ts || 0), 0);
 export function unread() {
@@ -25,7 +30,7 @@ function send(text) {
 }
 
 export function openTchat() {
-  openNow = true;
+  openNow = true; tell();
   const list = h('div', { class: 'tchat-list' });
   const input = h('input', { type: 'text', maxlength: 300, placeholder: 'Message…', enterkeyhint: 'send', onkeydown: (e) => { if (e.key === 'Enter') submit(); } });
   const submit = () => { send(input.value); input.value = ''; };
@@ -56,7 +61,7 @@ export function openTchat() {
   draw();
   // Fermeture (croix, fond ou autre) : on se désabonne quand la feuille sort du DOM.
   const bg = list.closest('.sheet-bg');
-  const obs = new MutationObserver(() => { if (!bg.isConnected) { openNow = false; unsub(); obs.disconnect(); markRead(); } });
+  const obs = new MutationObserver(() => { if (!bg.isConnected) { openNow = false; tell(); unsub(); obs.disconnect(); markRead(); } });
   obs.observe(document.body, { childList: true });
   return close;
 }

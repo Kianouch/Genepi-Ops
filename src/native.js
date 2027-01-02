@@ -1,12 +1,12 @@
 // Tout ce qui touche au téléphone : GPS, notifications, mises à jour, partage de fichiers.
-import { tchatOpen } from './views/tchat.js';
+import { tchatOpen, onTchat } from './views/tchat.js';
 import { registerPlugin, Capacitor } from '@capacitor/core';
 const isIOS = Capacitor.getPlatform() === 'ios';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { App } from '@capacitor/app';
-import { isNative, store, sendPosition, req, LS, nameOf, nativeActive, PLATFORM, session } from './api.js';
+import { isNative, store, sendPosition, req, LS, nameOf, nativeActive, PLATFORM, session, BASE, beforeLogout } from './api.js';
 import { parisNow, distM } from '../shared/compute.js';
 import { log } from './log.js';
 import { h, sheet, toast } from './ui.js';
@@ -18,6 +18,8 @@ const REPO = 'Kianouch/Genepi-Ops';
 // ---------- Position ----------
 const BackgroundGeolocation = registerPlugin('BackgroundGeolocation');
 const ApkUpdater = registerPlugin('ApkUpdater');
+const Bande = registerPlugin('Bande'); // Android : notifs reçues par un service natif, même appli fermée (BandeService)
+const isAndroid = PLATFORM === 'android';
 let lastFix = LS.get('lastFix', null);
 let lastSent = null;
 let watcherId = null;
@@ -58,10 +60,15 @@ export function gpsWanted(now = Date.now()) {
   const [h0, h1] = s.skiHours || [8.5, 17.5];
   return h >= h0 - 0.25 && h <= h1 + 0.25;
 }
-// Mode du suivi : 'ski' (GPS précis), 'veille' (Android hors ski : position réseau toutes les 10 min, quasi gratuit,
-// mais le service au premier plan garde l'appli en vie, sinon Android la gèle et plus aucune notif n'arrive),
-// ou null (rien). Sur iPhone, les notifs passent par le push serveur : pas de veille.
-const wantedMode = () => (gpsWanted() ? 'ski' : PLATFORM === 'android' ? 'veille' : null);
+// Mode du suivi : 'ski' (GPS précis), 'veille' (Android, entre deux journées de ski : position réseau toutes les
+// 10 min, quasi gratuit ; garder ce service ouvert permet au GPS de repartir le matin sans rouvrir l'appli, Android
+// interdit de le démarrer depuis l'arrière-plan), ou null (rien). Les notifs n'en dépendent plus (BandeService).
+function wantedMode() {
+  if (gpsWanted()) return 'ski';
+  if (!isAndroid || !sharing.on) return null;
+  const g = store.settings?.gps, { date } = parisNow();
+  return g && (date < g.from || date > g.until) ? null : 'veille';
+}
 let gpsBusy = false, mode = null;
 export async function updateTracking() {
   if (gpsBusy || !session) return;
@@ -69,16 +76,17 @@ export async function updateTracking() {
   try {
     const want = wantedMode();
     if (want === mode && (want === null || watcherId !== null)) return;
-    if (watcherId !== null) await stopTracking();
+    // Le nouveau suivi démarre avant l'arrêt de l'ancien : le service de position ne quitte jamais le premier plan.
+    const old = watcherId;
+    watcherId = null; mode = null;
     if (want) await startTracking(want);
+    if (old !== null) await stopWatcher(old);
   } finally { gpsBusy = false; }
 }
 setInterval(updateTracking, 5 * 60e3);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && updateTracking());
 
-async function stopTracking() {
-  const id = watcherId;
-  watcherId = null; mode = null;
+async function stopWatcher(id) {
   try {
     if (isNative) await BackgroundGeolocation.removeWatcher({ id });
     else navigator.geolocation.clearWatch(id);
@@ -91,8 +99,8 @@ async function startTracking(want) {
     const ski = want === 'ski';
     try {
       watcherId = await BackgroundGeolocation.addWatcher({
-        backgroundTitle: ski ? 'Génépi Ops : radar actif' : 'Génépi Ops : connecté à la bande',
-        backgroundMessage: ski ? 'Tes potes te voient sur la carte. Coupé tout seul après le ski.' : 'Pour recevoir les notifs. GPS coupé, position non partagée.',
+        backgroundTitle: ski ? 'Génépi Ops : radar actif' : 'Génépi Ops : radar en pause',
+        backgroundMessage: ski ? 'Tes potes te voient sur la carte. Coupé tout seul après le ski.' : 'Hors des heures de ski : GPS coupé. Il reprend tout seul demain matin.',
         requestPermissions: true,
         stale: false,
         // ski : positions même à l'arrêt (l'alerte « immobile » du serveur en a besoin).
@@ -108,7 +116,7 @@ async function startTracking(want) {
         onFix({ lat: loc.latitude, lon: loc.longitude, acc: loc.accuracy, alt: loc.altitude, ts: loc.time || Date.now() });
       });
       mode = want;
-      log('info', ski ? 'GPS démarré' : 'veille (GPS coupé, appli gardée en vie pour les notifs)');
+      log('info', ski ? 'GPS démarré' : 'radar en pause (GPS coupé hors des heures de ski)');
     } catch (e) { log('error', 'démarrage GPS', e); }
   } else if ('geolocation' in navigator) {
     watcherId = navigator.geolocation.watchPosition(
@@ -153,13 +161,49 @@ export async function setupNotifications() {
       await LocalNotifications.createChannel({ id: 'matin', name: 'Bulletin du matin', importance: 3 });
     } catch (e) { log('warn', 'notifications', e); }
   }
+  if (isAndroid) {
+    beforeLogout(() => Bande.stop());
+    onTchat((open) => Bande.setTchatOpen({ open }).catch(() => {}));
+    Bande.addListener('open', ({ tab }) => { if (tabHandler) tabHandler(tab); else pendingTab = tab; });
+    try {
+      await Bande.start({ base: BASE, token: session.token });
+      setTimeout(async () => { const s = await Bande.status(); log('info', 'notifs', s); if (!s.battery || !s.allowed) askNotifSettings(s); }, 6000);
+    } catch (e) { log('error', 'service de notifs', e); }
+  }
 }
 
+// Android : état du service de notifs, pour les réglages.
+export const notifStatus = () => (isAndroid ? Bande.status() : Promise.resolve(null));
+// Il manque une autorisation : sans la dispense de batterie, Samsung finit par endormir l'appli.
+function askNotifSettings(s, { force = false } = {}) {
+  if (!force && (Date.now() - LS.get('askedNotif', 0) < 24 * 3600e3 || document.querySelector('.sheet-bg'))) return;
+  LS.set('askedNotif', Date.now());
+  sheet('🔔 Recevoir les notifs appli fermée', (close) => h('div', {},
+    h('p', {}, s.allowed
+      ? "Android met les applis en sommeil pour la batterie. Autorise Génépi Ops à rester connectée : SOS, RDV, messages et tournées arriveront même appli fermée."
+      : 'Les notifications de Génépi Ops sont bloquées sur ce téléphone. Active-les dans les réglages Android.'),
+    h('button', { class: 'btn big', onclick: async () => { close(); try { await (s.allowed ? Bande.askBattery() : Bande.openSettings()); } catch (e) { toast(e.message); } } }, s.allowed ? '🔋 Autoriser' : '⚙️ Ouvrir les réglages'),
+    h('button', { class: 'btn ghost', onclick: close }, 'Plus tard')));
+}
+// Réglages > Notifications (Android) : répare ce qui manque, sinon envoie une notif d'essai.
+export async function checkNotifs() {
+  const s = await Bande.status();
+  log('info', 'notifs', s);
+  if (!s.allowed || !s.battery) return askNotifSettings(s, { force: true });
+  try {
+    await Bande.start({ base: BASE, token: session.token });
+    await req('/api/notifs/test', { method: 'POST' });
+    toast("Notif d'essai dans 15 s : ferme l'appli pour vérifier", 6000);
+  } catch (e) { toast('Essai impossible : ' + e.message); }
+}
+
+// Android : le service natif affiche les notifs du serveur ; la notif locale ne sert que s'il est en panne.
+const serviceOk = async () => { try { return isAndroid && (await Bande.status()).ok; } catch { return false; } };
 // Pas de notif en double : si ce compte reçoit déjà les push du serveur (web app iPhone ajoutée à l'écran
 // d'accueil), le serveur s'en charge ; ici on se contente du bandeau dans l'appli.
-const serverPushes = () => store.pushOn || (!isNative && LS.get('webpush', false));
+const serverPushes = () => (isIOS && store.pushOn) || (!isNative && LS.get('webpush', false));
 export async function notify(title, body, { urgent = false, tab } = {}) {
-  if (serverPushes()) {
+  if (serverPushes() || await serviceOk()) {
     // rien : la notif système vient du serveur
   } else if (isNative) {
     try {
@@ -421,7 +465,7 @@ export async function scheduleLoto() {
   if (!L) return;
   const ids = Array.from({ length: 40 }, (_, i) => ({ id: 900 + i }));
   try { await LocalNotifications.cancel({ notifications: ids }); } catch {}
-  if (store.pushOn) return; // le push du serveur s'en charge
+  if (serverPushes()) return; // le push du serveur s'en charge
   const [rh, rm] = L.remind.split(':').map(Number);
   const out = [];
   for (let d = L.from, i = 0; d <= L.until && i < 40; i++) {

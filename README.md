@@ -88,8 +88,8 @@ Toujours visible : bouton **SOS** en haut, bandeaux rouges/jaunes pour un SOS ou
 | Fonction | Android | iPhone (web app) |
 |---|---|---|
 | Installation | APK, mises à jour proposées au démarrage | Safari > Partager > Sur l'écran d'accueil |
-| Position sur le radar | En continu, même appli fermée | Seulement appli ouverte |
-| Notifications | Natives (RDV, SOS, alerte, 8 h) | Push web, si l'appli est sur l'écran d'accueil |
+| Position sur le radar | En continu, appli ouverte ou en arrière-plan (pas si on la glisse hors des applis récentes) | Seulement appli ouverte |
+| Notifications | Natives (RDV, SOS, alerte, messages, tournées, 8 h), même appli fermée ou téléphone redémarré | Push web, si l'appli est sur l'écran d'accueil |
 | Photo de tournée | Oui | Oui, appli ouverte et caméra autorisée |
 
 ### ⌚ Montre (Wear OS, alpha)
@@ -120,7 +120,7 @@ Hors réseau, les envois (tournée, message, SOS) attendent sur la montre et par
 1. Télécharger le dernier `genepi-ops-x.y.z.apk` dans les [Releases](../../releases).
 2. L'ouvrir et autoriser l'installation depuis le navigateur (la première fois).
 3. Choisir son nom, entrer son **code perso**.
-4. Autoriser la position **« Toujours »** et les **notifications** (sinon pas de radar en arrière-plan).
+4. Autoriser la position (**« Lorsque l'appli est utilisée »** suffit, Android ne propose pas mieux), les **notifications**, puis l'**activité en arrière-plan** quand l'appli le demande (sinon Samsung finit par l'endormir). Vérifier avec Plus › Réglages › **Notifications** : une notif d'essai arrive 15 s plus tard, appli fermée.
 
 Les mises à jour : l'appli interroge les Releases GitHub à chaque démarrage et propose la nouvelle version. On l'installe par-dessus, les données restent.
 
@@ -178,7 +178,8 @@ Même identifiant et même clé de signature que l'appli téléphone.
 - **Interface** : JavaScript sans framework, construit par Vite. Le même code sert l'APK et la web app.
 - **État partagé** : chaque modification est une *op* (`expense.add`, `tournee.start`, `rdv.add`…) avec un identifiant unique. Le même réducteur (`shared/reducer.js`) tourne sur le téléphone et sur le serveur : on applique tout de suite en local, on met en file d'attente, on envoie. Rejouer une op ne fait rien, donc la file hors ligne est sans risque.
 - **Temps réel** : WebSocket pour les ops, les positions et le bulletin. Horloge alignée sur le serveur (mesure au plus petit aller-retour) pour que le compte à rebours des tournées tombe au même moment partout.
-- **Arrière-plan Android** : plugin `background-geolocation` (service de premier plan) et HTTP natif pour l'envoi des positions, qui continue quand l'écran est éteint. Les événements manqués (RDV, SOS, alerte, tournée) reviennent dans la réponse à l'envoi de position et déclenchent une notification locale.
+- **Arrière-plan Android** : plugin `background-geolocation` (service de premier plan) et HTTP natif pour l'envoi des positions, qui continue quand l'écran est éteint. 
+- **Notifications Android** : un second service de premier plan (`BandeService`, natif, sans Firebase ni GPS) garde une requête `GET /api/notifs` ouverte ; le serveur y répond dès qu'il a une notif pour ce téléphone, sinon au bout de 90 s. Il survit à la fermeture de l'appli, repart après un redémarrage ou une mise à jour, et rattrape les notifs manquées (12 h au plus). Une alarme le contrôle toutes les 15 min environ.
 - **Positions** : au plus une toutes les 2 minutes (un peu plus vite si on a bougé de plus de 150 m), gardées 48 h.
 - **Alerte d'immobilité** : vérifiée chaque minute par le serveur (20 min dans un rayon de 40 m, sur le domaine, hors appart, pendant les heures de ski).
 - **Stockage** : **MariaDB** (recommandé) ou, sans base configurée, un fichier JSON écrit de façon atomique. Les photos et le plan restent en fichiers. Voir [Base de données](#base-de-données-mariadb).
@@ -440,6 +441,13 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 ## Changelog
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
+
+### 1.22 — 2 janvier 2027 à @@
+- 🔔 **Notifs Android même appli fermée** (RDV, SOS, alertes, messages du tchat, tournées, achievements). Jusqu'ici, c'était l'écran de l'appli qui les affichait : dès qu'on la glissait hors des applis récentes, tout s'arrêtait et plus rien n'arrivait. Un petit service indépendant s'en charge maintenant, sans GPS ni Firebase ; il repart tout seul après un redémarrage du téléphone ou une mise à jour, et rattrape ce qui a été manqué hors réseau.
+- 🔋 L'appli demande une fois l'autorisation de rester active en arrière-plan (sans elle, Samsung finit par l'endormir).
+- 🧪 Plus › Réglages › **Notifications** (Android) : dit si tout est bon, répare ce qui manque, et envoie une notif d'essai 15 s plus tard.
+- La notification « connecté à la bande… GPS coupé, position non partagée » prêtait à confusion : elle devient « radar en pause », seulement entre deux journées de ski. Le passage de la pause au ski ne coupe plus le service de position.
+- Un abonnement push d'iPhone sur le même compte ne fait plus taire le téléphone Android.
 
 ### 1.21 — 30 décembre 2026 à 21 h 10
 - 💬 **Tchat de la bande** : bouton bulle en haut, à côté de SOS, avec une pastille des messages non lus. Messages rapides en un appui (gants compatibles) et texte libre jusqu'à 300 caractères. Les autres reçoivent une notif ; la toucher ouvre le tchat.
