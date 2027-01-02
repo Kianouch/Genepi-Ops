@@ -442,7 +442,7 @@ deploy/         install.sh, mariadb-setup.sh, autoupdate.sh (+ unités genepi-au
 
 Heures en heure de Paris (heure de publication de la version). Jusqu'à la 0.1.23, les versions étaient numérotées 0.1.x ; depuis la 1.0, un numéro par sortie (1.0, 1.1, 1.2…).
 
-### 1.22 — 2 janvier 2027 à @@
+### 1.22 — 2 janvier 2027 à 12 h 57
 - 🔔 **Notifs Android même appli fermée** (RDV, SOS, alertes, messages du tchat, tournées, achievements). Jusqu'ici, c'était l'écran de l'appli qui les affichait : dès qu'on la glissait hors des applis récentes, tout s'arrêtait et plus rien n'arrivait. Un petit service indépendant s'en charge maintenant, sans GPS ni Firebase ; il repart tout seul après un redémarrage du téléphone ou une mise à jour, et rattrape ce qui a été manqué hors réseau.
 - 🔋 L'appli demande une fois l'autorisation de rester active en arrière-plan (sans elle, Samsung finit par l'endormir).
 - 🧪 Plus › Réglages › **Notifications** (Android) : dit si tout est bon, répare ce qui manque, et envoie une notif d'essai 15 s plus tard.
