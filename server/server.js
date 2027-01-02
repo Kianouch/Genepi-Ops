@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as webpush from 'web-push';
 import { emptyState, apply, NOTIFY_TYPES } from '../shared/reducer.js';
-import { parisNow, distM, toCSV, skiStats, balances, settlements, ledger, isPerson } from '../shared/compute.js';
+import { parisNow, distM, toCSV, skiStats, hasSkied, balances, settlements, ledger, isPerson } from '../shared/compute.js';
 import { unlockedMap, allAchievements } from '../shared/achievements.js';
 import { openStore, KEEP_MS, participantsOf } from './store.js';
 import { createWebcams } from './webcam.js';
@@ -771,7 +771,9 @@ setInterval(() => {
 // ---------- Stats de ski (gros grain, depuis les points du radar) ----------
 // Les positions ne vivent que 48 h : les journées passées sont archivées dans meta.statsArchive.
 function statsFor(date) {
-  return withImports(date, liveStatsFor(date));
+  // Journées archivées avant la 1.23 : la route y comptait comme du ski, on les masque.
+  return Object.fromEntries(Object.entries(withImports(date, liveStatsFor(date)))
+    .map(([u, x]) => [u, hasSkied(x.altMax, settings.domain) ? x : skiStats([], settings.domain)]));
 }
 function liveStatsFor(date) {
   const today = parisNow().date;
@@ -798,23 +800,18 @@ function importTrack(user, buf, name) {
   const { source, points } = parseTrack(buf, name);
   if (!points.length) throw new Error('aucun point horodaté dans ce fichier');
   const g = settings.gps;
-  // Que les jours du séjour (une Timeline Google couvre des années), et sur le domaine skiable s'il y a des points
-  // dessus (sinon tout, pour pouvoir tester ailleurs avant le départ).
+  // Que les jours du séjour (une Timeline Google couvre des années) ; skiStats ne garde que le ski.
   const days = {};
   for (const p of points) { const d = parisNow(p.ts).date; if (d >= g.from && d <= g.until) (days[d] ||= []).push(p); }
   if (!Object.keys(days).length) throw new Error(`rien entre le ${g.from} et le ${g.until} dans ce fichier (${points.length} points du ${parisNow(points[0].ts).date} au ${parisNow(points.at(-1).ts).date})`);
-  const dom = settings.domain, m = 0.02;
-  const onDom = (p) => p.lat > dom.minLat - m && p.lat < dom.maxLat + m && p.lon > dom.minLon - m && p.lon < dom.maxLon + m;
   const done = [];
   for (const [date, list] of Object.entries(days)) {
-    const ski = list.filter(onDom);
-    const pts = thin(ski.length ? ski : list);
-    const stats = skiStats(pts, settings.domain);
+    const stats = skiStats(thin(list), settings.domain);
     if (stats.points < 2) continue;
     ((meta.imports ||= {})[date] ||= {})[user] = { stats, source, file: String(name || '').slice(0, 80), at: Date.now() };
-    done.push({ date, source, km: stats.km, descent: stats.descent, altMax: stats.altMax, minutes: stats.minutes, onDomain: ski.length > 0 });
+    done.push({ date, source, km: stats.km, descent: stats.descent, altMax: stats.altMax, minutes: stats.minutes, onDomain: true });
   }
-  if (!done.length) throw new Error('pas assez de points exploitables');
+  if (!done.length) throw new Error('pas de ski sur le domaine dans ce fichier');
   save();
   audit('op', user, `trace importée (${source}) : ${done.map((d) => `${d.date} ${d.km} km`).join(', ')}`);
   return done;

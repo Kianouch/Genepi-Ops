@@ -204,10 +204,17 @@ export function distM(a, b) {
 
 // Stats de ski « gros grain » à partir des points du radar (un point toutes les ~2 min).
 // Trous de plus de 15 min ignorés (pause, pas de réseau, partage coupé).
+// Seul le ski compte : points autour du domaine et au-dessus de minAlt (ni l'autoroute, ni Modane, ni la route
+// de la station), et rien du tout tant qu'on n'est pas monté plus haut que liftAlt dans la journée (village à 1 550 m).
+const MIN_ALT = 1480, LIFT_ALT = 1750, AROUND = 0.02;
+export const hasSkied = (altMax, domain) => altMax == null || altMax >= (domain?.liftAlt ?? LIFT_ALT);
 export function skiStats(points, domain) {
-  const pts = [...(points || [])].filter((p) => !(p.acc > 150)).sort((a, b) => a.ts - b.ts);
+  const near = (p) => !domain || (p.lat > domain.minLat - AROUND && p.lat < domain.maxLat + AROUND && p.lon > domain.minLon - AROUND && p.lon < domain.maxLon + AROUND
+    && (p.alt == null || p.alt >= (domain.minAlt ?? MIN_ALT)));
+  let pts = [...(points || [])].filter((p) => !(p.acc > 150) && near(p)).sort((a, b) => a.ts - b.ts);
+  const alts = pts.map((p) => p.alt).filter((a) => a != null);
+  if (domain && alts.length && !hasSkied(alts.reduce((a, b) => Math.max(a, b)), domain)) pts = [];
   const out = { points: pts.length, km: 0, altMax: null, altMin: null, descent: 0, ascent: 0, minutes: 0, first: pts[0]?.ts || null, last: pts[pts.length - 1]?.ts || null };
-  const onDomain = (p) => !domain || (p.lat > domain.minLat && p.lat < domain.maxLat && p.lon > domain.minLon && p.lon < domain.maxLon);
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
     if (p.alt != null) {
@@ -221,7 +228,7 @@ export function skiStats(points, domain) {
     const d = distM(q, p);
     if (d / (dt / 1000) > 40) continue; // > 144 km/h : point GPS aberrant
     out.km += d / 1000;
-    if (onDomain(p) && onDomain(q)) out.minutes += dt / 60e3;
+    out.minutes += dt / 60e3;
     if (p.alt != null && q.alt != null) {
       const dz = p.alt - q.alt;
       if (dz < -10) out.descent += -dz; else if (dz > 10) out.ascent += dz;
